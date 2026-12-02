@@ -25,7 +25,7 @@ No passwords, client secrets or long-lived certificates. Every credential is a s
 - **Network.** All pod outbound traffic (to Entra, Postgres, Let's Encrypt and the registries) leaves through the Load Balancer's outbound IP `172.170.149.93`, the only address the Postgres firewall allows. Inbound HTTPS on port 443 goes to `spire-oidc` through public IP `172.134.114.12`. Let's Encrypt validates and renews its certificate over that same port.
 - **Images.** SPIRE images come from `ghcr.io/spiffe`. The app image comes from ACR `spiffeacr1df7fd`, which the kubelet identity pulls from with the AcrPull role. The operator pushes to ACR after `az acr login`.
 
-To regenerate the diagram after a change: `python3 docs/architecture.py docs/architecture.svg`.
+To regenerate the diagram after a change: `python3 docs/architecture.py docs/architecture.svg`. The icons are embedded, so the SVG has no external dependencies. They come from [Microsoft Azure Architecture Icons](https://learn.microsoft.com/en-us/azure/architecture/icons/) (in [docs/icons/azure](docs/icons/azure)) and the [Kubernetes icons set](https://github.com/kubernetes/community/tree/master/icons), CC BY 4.0 (in [docs/icons/k8s](docs/icons/k8s)).
 
 ## How it works
 

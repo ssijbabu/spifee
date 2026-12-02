@@ -2,59 +2,67 @@
 """Generates the architecture diagram of the deployed setup.
 
 Usage: python3 docs/architecture.py docs/architecture.svg
+
+Icons are embedded as data URIs so the SVG is self-contained (GitHub renders it as an image):
+  docs/icons/azure  Microsoft Azure Architecture Icons (V25); entra-id.svg is the managed-identity
+                    icon without its key overlay
+  docs/icons/k8s    Kubernetes icons set (kubernetes/community), Apache-2.0 / CC-BY-4.0
 Later edges are drawn over earlier ones with a white halo, so crossings show as jumps.
 """
+import base64
+import os
 import sys
 from xml.sax.saxutils import escape
 
-W, H = 1720, 1300
-out = []
+HERE = os.path.dirname(os.path.abspath(__file__))
+W, H = 1800, 1200
 FONT = "-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"
+out = []
 
 C = {
-    "w": "#0969da",   # workload flow (1-4)
-    "s": "#bc4c00",   # SPIRE server datastore flow (A, B, D)
-    "v": "#1a7f37",   # Entra signature-verification fetches (3, C)
-    "p": "#8250df",   # SPIRE internals
-    "g": "#57606a",   # supply chain / ops
+    "w": "#0969da",  # workload -> Postgres (1-4)
+    "s": "#bc4c00",  # SPIRE server -> Postgres (A, B, D)
+    "v": "#1a7f37",  # Entra fetches issuer keys (3, C)
+    "p": "#8250df",  # SPIRE internals
+    "g": "#57606a",  # images, certificates, operations
 }
 
 
+def uri(path):
+    with open(os.path.join(HERE, "icons", path), "rb") as f:
+        return "data:image/svg+xml;base64," + base64.b64encode(f.read()).decode()
+
+
+def icon(path, cx, cy, size=44):
+    out.append(f'<image href="{uri(path)}" x="{cx - size / 2}" y="{cy - size / 2}" width="{size}" height="{size}"/>')
+
+
 def t(x, y, s, size=11, weight="normal", color="#1f2328", anchor="start", halo=False, italic=False):
-    extra = ' stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round"' if halo else ""
-    st = ' font-style="italic"' if italic else ""
-    out.append(
-        f'<text x="{x}" y="{y}" font-size="{size}" font-weight="{weight}" fill="{color}" '
-        f'text-anchor="{anchor}"{st}{extra}>{escape(s)}</text>'
-    )
+    h = ' stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round"' if halo else ""
+    it = ' font-style="italic"' if italic else ""
+    out.append(f'<text x="{x}" y="{y}" font-size="{size}" font-weight="{weight}" fill="{color}" '
+               f'text-anchor="{anchor}"{it}{h}>{escape(s)}</text>')
 
 
-def rect(x, y, w, h, fill, stroke, dash=False, rx=8, sw=1.2):
-    d = ' stroke-dasharray="6 4"' if dash else ""
+def node(path, cx, cy, name, details=(), size=44):
+    """Icon with a centred label underneath (picture style)."""
+    icon(path, cx, cy, size)
+    y = cy + size / 2 + 15
+    t(cx, y, name, size=12.5, weight="600", anchor="middle")
+    for i, d in enumerate(details):
+        t(cx, y + 14 + i * 13, d, size=10.5, color="#57606a", anchor="middle")
+
+
+def region(x, y, w, h, fill, stroke, dash=None, rx=12, sw=1.5):
+    d = f' stroke-dasharray="{dash}"' if dash else ""
     out.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{rx}" fill="{fill}" stroke="{stroke}" stroke-width="{sw}"{d}/>')
 
 
-def group(x, y, w, h, label, fill, stroke, dash=False, anchor="start", color=None):
-    rect(x, y, w, h, fill, stroke, dash, rx=10, sw=1.4)
-    lx = x + 12 if anchor == "start" else x + w - 12
-    t(lx, y + 18, label, size=12, weight="600", color=color or stroke, anchor=anchor)
-
-
-def box(x, y, w, h, title, lines=(), fill="#ffffff", stroke="#8c959f", tcolor="#1f2328", size=11):
-    rect(x, y, w, h, fill, stroke)
-    t(x + 10, y + 18, title, size=12.5, weight="600", color=tcolor)
-    for i, ln in enumerate(lines):
-        t(x + 10, y + 36 + i * 14, ln, size=size, color="#424a53")
-
-
-def edge(d, c, dashed=False, both=False, width=2):
-    out.append(f'<path d="{d}" fill="none" stroke="#ffffff" stroke-width="{width + 5}" stroke-linejoin="round"/>')
-    da = ' stroke-dasharray="6 4"' if dashed else ""
-    ms = f' marker-start="url(#s-{c})"' if both else ""
-    out.append(
-        f'<path d="{d}" fill="none" stroke="{C[c]}" stroke-width="{width}" stroke-linejoin="round"{da}'
-        f' marker-end="url(#e-{c})"{ms}/>'
-    )
+def edge(d, c, both=False):
+    out.append(f'<path d="{d}" fill="none" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>')
+    ms = f' marker-start="url(#m-{c})"' if both else ""
+    out.append(f'<path d="{d}" fill="none" stroke="{C[c]}" stroke-width="2" stroke-dasharray="3 4" '
+               f'stroke-linecap="round" stroke-linejoin="round" marker-end="url(#m-{c})"{ms}/>')
 
 
 def badge(x, y, s, c):
@@ -62,309 +70,212 @@ def badge(x, y, s, c):
     t(x, y + 4, s, size=11, weight="700", color="#ffffff", anchor="middle")
 
 
-# ---------------------------------------------------------------- canvas
-out.append(
-    f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
-    f'font-family="{FONT}" role="img" aria-label="Architecture: SPIFFE/SPIRE on AKS with Azure PostgreSQL via Entra workload identity federation">'
-)
+# ------------------------------------------------------------------ canvas
+out.append(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
+           f'font-family="{FONT}" role="img" aria-label="Architecture: SPIFFE/SPIRE on AKS with Azure Database '
+           f'for PostgreSQL, using only Microsoft Entra workload identity federation">')
 out.append("<defs>")
 for k, col in C.items():
-    out.append(
-        f'<marker id="e-{k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">'
-        f'<path d="M0,0 L10,5 L0,10 z" fill="{col}"/></marker>'
-    )
-    out.append(
-        f'<marker id="s-{k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">'
-        f'<path d="M0,0 L10,5 L0,10 z" fill="{col}"/></marker>'
-    )
+    out.append(f'<marker id="m-{k}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" '
+               f'orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="{col}"/></marker>')
 out.append("</defs>")
-rect(0, 0, W, H, "#ffffff", "#ffffff", rx=0)
+region(0, 0, W, H, "#ffffff", "#ffffff", rx=0)
+t(32, 42, "SPIFFE/SPIRE on AKS → Azure Database for PostgreSQL", size=22, weight="700")
+t(32, 66, "Microsoft Entra workload identity federation only · no passwords, client secrets or long-lived certificates",
+  size=13, color="#57606a")
+region(16, 84, 1768, 1104, "#ffffff", "#1f2328", rx=18, sw=2)
 
-t(20, 34, "SPIFFE/SPIRE on AKS → Azure Database for PostgreSQL · Microsoft Entra workload identity federation only",
-  size=18, weight="700")
-t(20, 56, "Actual deployment · subscription “Azure subscription 1” · no passwords, client secrets, storage keys or registry passwords",
-  size=12.5, color="#57606a")
+# ------------------------------------------------------------------ regions
+region(280, 108, 1110, 1062, "#fafbfc", "#8c959f", dash="6 4")
+icon("azure/subscription.svg", 302, 126, 22)
+icon("azure/resource-group.svg", 326, 126, 22)
+t(344, 131, "Azure subscription · resource group spiffe-rg", size=12.5, weight="600", color="#424a53")
 
-# ---------------------------------------------------------------- groups
-group(20, 72, 1222, 1170, "Azure subscription · resource group spiffe-rg", "#f6f8fa", "#57606a")
-group(40, 130, 840, 790,
-      "AKS cluster spiffe-aks · centralus · Kubernetes 1.36 · system-assigned identity · OIDC issuer + workload identity enabled",
-      "#f3f8ff", "#0969da")
-group(60, 162, 800, 98, "Control plane (Azure-managed)", "#ddf4ff", "#0969da", dash=True)
-group(60, 278, 800, 628, "Node pool · 2× Standard_D2s_v4 · one spire-agent per node",
-      "#ffffff", "#0969da", anchor="end")
-group(75, 308, 500, 585, "namespace spire", "#fbf8ff", "#8250df", dash=True)
-group(595, 308, 250, 235, "namespace demo-spiffe", "#f5faff", "#0969da", dash=True)
-group(595, 560, 250, 333, "node host", "#fffbea", "#9a6700", dash=True)
-group(40, 940, 840, 200, "Node resource group MC_spiffe-rg_spiffe-aks_centralus", "#ffffff", "#57606a", dash=True)
-group(920, 470, 305, 310, "User-assigned managed identities", "#ffffff", "#57606a", dash=True)
-group(1265, 72, 440, 345, "Microsoft Entra ID (tenant)", "#f6f0ff", "#8250df")
+region(300, 150, 760, 730, "#f5fbff", "#3b9ae1", dash="5 4")
+icon("azure/aks.svg", 322, 176, 34)
+t(346, 172, "Azure Kubernetes Service · spiffe-aks", size=13.5, weight="700")
+t(346, 189, "centralus · Kubernetes 1.36 · 2× Standard_D2s_v4 · OIDC issuer + workload identity", size=10.5, color="#57606a")
 
-# ---------------------------------------------------------------- control plane
-box(75, 188, 230, 60, "Workload identity webhook",
-    ["mutates pods labelled", "azure.workload.identity/use=true"], fill="#ffffff", stroke="#0969da")
-box(320, 188, 250, 60, "Kubernetes API server",
-    ["TokenReview · pods · nodes · ConfigMaps", "(kubectl from operator)"], fill="#ffffff", stroke="#0969da")
-box(585, 188, 260, 60, "AKS OIDC issuer (public, Azure-hosted)",
-    ["centralus.oic.prod-aks.azure.com/…", "signs projected SA tokens"], fill="#ffffff", stroke="#0969da")
+region(320, 205, 720, 120, "#eaf5ff", "#3b9ae1", dash="3 3", rx=10, sw=1)
+t(332, 221, "Control plane (Azure-managed)", size=11, weight="600", color="#0969da")
 
-# ---------------------------------------------------------------- namespace spire
-box(90, 338, 260, 235, "spire-server-0 (StatefulSet)", [
-    "ghcr.io/spiffe/spire-server:1.16.0",
-    "trust domain spiffe.internal",
-    "CA + JWT keys rsa-2048 (RS256)",
-    "jwt_issuer = https://spiffe-oidc-1df7fd.…",
-    "ca_ttl 24h · X509-SVID 1h · JWT-SVID 5m",
-    "NodeAttestor k8s_psat",
-    "DataStore sql: azure_postgres",
-    "  auth_type = workload_identity",
-    "KeyManager disk · Notifier k8sbundle",
-    "SA spire-server → id-spire-server",
-    "env AZURE_CLIENT_ID / TENANT_ID /",
-    "  FEDERATED_TOKEN_FILE (injected)",
-], stroke="#8250df")
-box(90, 588, 110, 44, "PVC spire-data", ["signing keys only"], fill="#fffbea", stroke="#9a6700")
-box(90, 650, 260, 205, "spire-agent (DaemonSet)", [
-    "ghcr.io/spiffe/spire-agent:1.16.0",
-    "hostNetwork · hostPID · runs as root",
-    "NodeAttestor k8s_psat",
-    "  projected SA token, aud spire-server, 2h",
-    "WorkloadAttestor k8s (kubelet :10250)",
-    "KeyManager memory",
-    "trust bundle ← ConfigMap spire-bundle",
-    "serves Workload API on",
-    "  /run/spire/sockets/agent.sock",
-    "SPIFFE ID …/ns/spire/sa/spire-agent",
-], stroke="#8250df")
-box(370, 338, 190, 48, "Service spire-server", ["ClusterIP · TCP 8081"], stroke="#8250df")
-box(370, 400, 190, 48, "ConfigMap spire-bundle", ["X.509 trust bundle"], stroke="#8250df")
-box(370, 462, 190, 168, "spire-oidc (Deployment)", [
-    "oidc-discovery-provider:1.16.0",
-    "HTTPS :443 (uid 1000)",
-    "serving_cert_source acme",
-    "keys from Workload API",
-    "set_key_use = true",
-    "serves /.well-known/",
-    "  openid-configuration, /keys",
-    "SPIFFE ID …/oidc-discovery",
-], stroke="#8250df")
-box(370, 642, 190, 58, "Service spire-oidc", ["LoadBalancer · TCP 443", "dns label spiffe-oidc-1df7fd"], stroke="#8250df")
-box(370, 712, 190, 40, "PVC oidc-acme-cache", ["ACME account + TLS cert"], fill="#fffbea", stroke="#9a6700", size=10.5)
+region(320, 360, 470, 505, "#ffffff", "#1f2328", rx=10, sw=1.4)
+t(332, 856, "Namespace spire", size=12.5, weight="600")
+region(810, 360, 230, 170, "#ffffff", "#1f2328", rx=10, sw=1.4)
+t(822, 380, "Namespace demo-spiffe", size=12.5, weight="600")
+region(810, 550, 230, 315, "#fffdf3", "#9a6700", dash="4 3", rx=10, sw=1.2)
+t(822, 856, "Node host (every node)", size=11, weight="600", color="#9a6700")
 
-# ---------------------------------------------------------------- namespace demo-spiffe
-box(610, 338, 220, 192, "spiffe-pg-demo (Deployment)", [
-    "spiffeacr1df7fd.azurecr.io/",
-    "  spiffe-pg-demo:v1 (Go, distroless)",
-    "SA demo-sa (no SA token mounted)",
-    "SPIFFE ID spiffe://spiffe.internal/",
-    "  ns/demo-spiffe/sa/demo-sa",
-    "go-spiffe → azidentity",
-    "  ClientAssertionCredential → pgx",
-    "every 30 s: INSERT INTO visits",
-    "env: tenant, client ID, PG host/user/db",
-], stroke="#0969da")
+region(300, 900, 760, 262, "#ffffff", "#8c959f", dash="6 4")
+t(1048, 918, "Node resource group MC_spiffe-rg_spiffe-aks_centralus (AKS-managed)", size=11, weight="600", color="#57606a", anchor="end")
 
-# ---------------------------------------------------------------- node host
-box(610, 590, 220, 55, "hostPath /run/spire/sockets", ["agent.sock = SPIFFE Workload API"], fill="#ffffff", stroke="#9a6700")
-box(610, 665, 220, 50, "kubelet :10250", ["pod metadata for k8s attestor"], fill="#ffffff", stroke="#9a6700")
-t(610, 742, "socket mounted read-only into", size=10.5, color="#57606a", italic=True)
-t(610, 756, "spire-oidc and spiffe-pg-demo", size=10.5, color="#57606a", italic=True)
+region(1110, 462, 265, 150, "#ffffff", "#8c959f", dash="4 3", rx=10, sw=1)
+t(1120, 478, "User-assigned managed identities", size=11, weight="600", color="#57606a")
 
-# ---------------------------------------------------------------- node resource group
-box(60, 972, 390, 150, "Azure Load Balancer (Standard)", [
-    "Inbound · public IP 172.134.114.12",
-    "  spiffe-oidc-1df7fd.centralus.cloudapp.azure.com",
-    "  TCP 443 → Service spire-oidc → pod :443",
-    "Outbound SNAT · public IP 172.170.149.93",
-    "  all pod egress (Entra, Postgres, ACME, registries)",
-    "  = the only IP allowed by the Postgres firewall",
-])
-box(470, 972, 190, 70, "VM scale set", ["2× Standard_D2s_v4", "aks-vnet 10.224.0.0/16", "CNI overlay · pods 10.244/16"])
-box(470, 1052, 190, 70, "Managed disks", ["PVC spire-data (1 Gi)", "PVC oidc-acme-cache (1 Gi)", "(Azure Disk CSI)"])
-box(680, 972, 180, 70, "Kubelet identity", ["user-assigned, AKS-managed", "AcrPull on spiffeacr1df7fd"])
+region(1420, 108, 345, 432, "#f6f0ff", "#8250df", rx=14, sw=1.6)
+icon("azure/entra-id.svg", 1446, 134, 34)
+t(1470, 140, "Microsoft Entra ID", size=14, weight="700")
+region(1440, 180, 305, 130, "#ffffff", "#c8b6f2", rx=8, sw=1)
+t(1452, 198, "Token endpoint", size=12.5, weight="600")
+for i, s in enumerate(["login.microsoftonline.com/<tenant>/…/token",
+                       "client_credentials + client_assertion (JWT)",
+                       "→ access token for Postgres",
+                       "   aud https://ossrdbms-aad.database.windows.net"]):
+    t(1452, 216 + i * 14, s, size=10.5, color="#424a53")
+region(1440, 325, 305, 200, "#ffffff", "#c8b6f2", rx=8, sw=1)
+t(1452, 343, "Federated credential check", size=12.5, weight="600")
+for i, s in enumerate(["match the assertion's iss · sub · aud to a",
+                       "  federated credential on the managed identity",
+                       "GET {iss}/.well-known/openid-configuration",
+                       "GET jwks_uri (/keys) → verify RS256 signature",
+                       "check exp",
+                       "",
+                       "SPIRE issuer: via LB public IP :443  (3)",
+                       "AKS issuer: Azure-hosted  (C)"]):
+    t(1452, 361 + i * 14, s, size=10.5, color="#424a53")
 
-# ---------------------------------------------------------------- right column (RG)
-box(920, 140, 305, 310, "Azure Database for PostgreSQL", [
-    "Flexible Server spiffepg1df7fda",
-    "centralus · Burstable B1ms · PG 16 · 32 GiB",
-    "Microsoft Entra auth: Enabled",
-    "Password auth: Disabled",
-    "Entra admin: signed-in user (setup only)",
-    "Public access: firewall rules only",
-    "  rule aks-egress = 172.170.149.93",
-    "TLS required · port 5432",
-], stroke="#0969da")
-box(932, 330, 140, 108, "database appdb", [
-    "role id-spiffe-workload",
-    "(pgaadauth, service)",
-    "CONNECT · USAGE +",
-    "CREATE on public",
-    "table visits",
-], fill="#f5faff", stroke="#0969da", size=10.5)
-box(1078, 330, 137, 108, "database spire", [
-    "role id-spire-server",
-    "(pgaadauth, service)",
-    "CONNECT · USAGE +",
-    "CREATE on public",
-    "owns 13 SPIRE tables",
-], fill="#fff8f2", stroke="#bc4c00", size=10.5)
-box(932, 500, 281, 130, "id-spiffe-workload (eastus)", [
-    "federated credential AccessUsingSpiffe",
-    "issuer https://spiffe-oidc-1df7fd.",
-    "  centralus.cloudapp.azure.com",
-    "subject spiffe://spiffe.internal/",
-    "  ns/demo-spiffe/sa/demo-sa",
-    "audience api://AzureADTokenExchange",
-], stroke="#0969da")
-box(932, 640, 281, 130, "id-spire-server (centralus)", [
-    "federated credential spire-server-aks",
-    "issuer AKS OIDC issuer",
-    "  centralus.oic.prod-aks.azure.com/…",
-    "subject system:serviceaccount:",
-    "  spire:spire-server",
-    "audience api://AzureADTokenExchange",
-], stroke="#bc4c00")
-box(920, 795, 305, 95, "Azure Container Registry", [
-    "spiffeacr1df7fd (eastus) · Basic",
-    "admin user disabled · repo spiffe-pg-demo:v1",
-    "pulled by kubelet identity (AcrPull)",
-], stroke="#57606a")
+# ------------------------------------------------------------------ control plane
+node("k8s/sa.svg", 420, 258, "Workload identity", ["webhook"], 40)
+node("k8s/api.svg", 640, 258, "API server", ["TokenReview · ConfigMaps"], 40)
+node("azure/globe.svg", 880, 258, "AKS OIDC issuer", ["public, Azure-hosted"], 40)
 
-# ---------------------------------------------------------------- externals
-box(1280, 104, 410, 118, "Token endpoint", [
-    "login.microsoftonline.com/<tenant>/oauth2/v2.0/token",
-    "grant_type=client_credentials",
-    "client_assertion_type=jwt-bearer + client_assertion",
-    "→ access token, aud https://ossrdbms-aad.database.windows.net",
-    "(managed-identity access tokens live 24 h)",
-], stroke="#8250df")
-box(1280, 236, 410, 168, "Federated credential check", [
-    "match iss + sub + aud of the assertion to a federated",
-    "  credential on the managed identity (client_id)",
-    "GET {iss}/.well-known/openid-configuration",
-    "GET jwks_uri → verify RS256 signature (kid, use=sig)",
-    "check exp / nbf",
-    "3: issuer = SPIRE OIDC discovery (via LB public IP)",
-    "C: issuer = AKS OIDC issuer",
-], stroke="#8250df")
-box(1265, 440, 440, 86, "Let's Encrypt (ACME v2)", [
-    "issues + auto-renews the TLS cert for",
-    "spiffe-oidc-1df7fd.centralus.cloudapp.azure.com",
-    "challenge TLS-ALPN-01 on :443 · 90-day cert",
-])
-box(1265, 545, 440, 70, "Public container registries", [
-    "ghcr.io/spiffe: spire-server · spire-agent · oidc-discovery-provider :1.16.0",
-    "cgr.dev/chainguard/wait-for-it (agent init container)",
-], size=10.5)
-box(1265, 635, 440, 165, "Operator workstation (setup only)", [
-    "az CLI signed in with Entra · kubectl · docker buildx",
-    "scripts 01-infra → 02-federation → 03-postgres → 04-spire → 05-workload",
-    "az acr login (Entra token) → docker push",
-    "kubectl → AKS API: manifests, spire-server entry create",
-    "admin SQL: psql in docker, Entra token as password, through",
-    "  temporary firewall rule admin-tmp (deleted afterwards)",
-    "is the Postgres Entra admin (pgaadauth_create_principal)",
-], size=10.5)
+# ------------------------------------------------------------------ namespace spire
+node("k8s/cm.svg", 370, 410, "ConfigMap", ["spire-bundle"])
+node("k8s/sts.svg", 490, 410, "spire-server-0", ["StatefulSet", "RSA CA · 24 h", "PVC spire-data"])
+node("k8s/svc.svg", 650, 410, "Service", ["spire-server :8081"])
+node("k8s/ds.svg", 490, 600, "spire-agent", ["DaemonSet · k8s_psat"])
+node("k8s/deploy.svg", 650, 600, "spire-oidc", ["OIDC discovery provider", "ACME cert · set_key_use"])
+node("k8s/svc.svg", 490, 770, "Service", ["spire-oidc", "LoadBalancer :443"])
 
-# ---------------------------------------------------------------- edges (order matters: later edges bridge over earlier ones)
-# channel verticals first
-edge("M1280,380 H1256 V1180 H300 V1124", "v")                      # 3 Entra -> LB public IP
-edge("M1265,495 H1246 V1200 H220 V1124", "g", dashed=True, both=True)  # Let's Encrypt <-> LB
-edge("M1280,320 H1250 V100 H870 V218 H847", "v")                   # C Entra -> AKS OIDC issuer
-edge("M335,338 V250", "p")                                          # TokenReview
-edge("M832,353 H888 V120 H1278", "w", both=True)                    # 2 app <-> token endpoint
-edge("M240,338 V266 H916 V136 H1278", "s", both=True)               # B spire-server <-> token endpoint
-edge("M285,338 V272 H908 V460 H1146 V440", "s")                     # D spire-server -> spire db
-edge("M832,480 H896 V400 H930", "w")                                # 4 app -> appdb
-edge("M720,530 V588", "w")                                          # 1 app -> socket
-edge("M205,248 V336", "s")                                          # A webhook -> spire-server
-# inbound path to the OIDC provider
-edge("M440,972 V770 H567 V671 H562", "v")                           # LB -> Service spire-oidc
-edge("M465,642 V632", "v")                                          # Service -> pod
-# SPIRE internals
-edge("M290,650 V575", "p", both=True)                               # agent <-> server (attest, sync)
-edge("M370,362 H352", "p")                                          # Service -> server
-edge("M350,412 H368", "p")                                          # notifier -> ConfigMap
-edge("M370,438 H362 V752 H352", "p")                                # ConfigMap -> agent
-edge("M560,605 H608", "p")                                          # spire-oidc -> socket (JWKS)
-edge("M350,800 H590 V618 H608", "p")                                # agent serves socket
-edge("M350,828 H602 V690 H608", "p")                                # agent -> kubelet
-# supply chain / ops
-edge("M920,842 H872 V520 H832", "g", dashed=True)                   # ACR -> app image pull
-edge("M860,1007 H1072 V892", "g", dashed=True)                      # kubelet identity -> ACR
-edge("M1265,600 H1236 V905 H882", "g", dashed=True)                 # ghcr -> AKS nodes
-edge("M1265,820 H1227", "g", dashed=True)                           # operator -> ACR push
+# ------------------------------------------------------------------ demo namespace + node host
+node("k8s/deploy.svg", 925, 420, "spiffe-pg-demo", ["SA demo-sa · Go app"])
+node("k8s/vol.svg", 925, 680, "agent.sock", ["hostPath /run/spire/sockets"])
+node("k8s/kubelet.svg", 925, 790, "kubelet", [":10250"], 40)
 
-# ---------------------------------------------------------------- edge labels
-t(1000, 96, "C  Entra GETs AKS issuer discovery + JWKS", size=10.5, color=C["v"], halo=True)
-t(940, 116, "2  client_assertion = JWT-SVID → access token", size=10.5, color=C["w"], halo=True)
-t(940, 132, "B  client_assertion = SA token → access token", size=10.5, color=C["s"], halo=True)
-t(341, 318, "TokenReview", size=10, color=C["p"], halo=True)
-t(284, 598, "node attest", size=10, color=C["p"], halo=True, anchor="end")
-t(284, 611, "(k8s_psat)", size=10, color=C["p"], halo=True, anchor="end")
-t(284, 624, "mTLS :8081", size=10, color=C["p"], halo=True, anchor="end")
-t(470, 795, "serves Workload API", size=10, color=C["p"], halo=True)
-t(452, 843, "workload attestation", size=10, color=C["p"], halo=True)
-t(448, 884, "inbound HTTPS :443", size=10, color=C["v"], halo=True)
-t(704, 555, "fetch JWT-SVID", size=10, color=C["w"], halo=True, anchor="end")
-t(600, 1174, "3  Entra GETs https://spiffe-oidc-1df7fd…/.well-known/openid-configuration and /keys", size=10.5, color=C["v"], halo=True)
-t(600, 1216, "ACME order + TLS-ALPN-01 validation (:443)", size=10.5, color=C["g"], halo=True)
-t(960, 920, "SPIRE image pulls", size=10, color=C["g"], halo=True)
-t(1229, 813, "push", size=10, color=C["g"], halo=True, anchor="end")
+# ------------------------------------------------------------------ node resource group
+node("azure/load-balancer.svg", 380, 960, "Load Balancer", ["Standard"], 44)
+node("azure/public-ip.svg", 540, 960, "Public IP (inbound)", ["172.134.114.12", "spiffe-oidc-1df7fd.centralus.", "cloudapp.azure.com"], 44)
+node("azure/public-ip.svg", 700, 960, "Public IP (egress)", ["172.170.149.93", "SNAT for all pods"], 44)
+node("azure/vmss.svg", 860, 960, "VM scale set", ["2× Standard_D2s_v4"], 44)
+node("azure/disks.svg", 990, 960, "Managed disks", ["PVCs (1 GiB each)"], 44)
+node("azure/vnet.svg", 380, 1060, "aks-vnet", ["10.224.0.0/16 · pods 10.244/16"], 44)
+node("azure/managed-identity.svg", 990, 1060, "Kubelet identity", ["AcrPull"], 44)
 
-# ---------------------------------------------------------------- badges
-badge(720, 551, "1", "w")
-badge(888, 180, "2", "w")
-badge(1256, 700, "3", "v")
-badge(864, 480, "4", "w")
-badge(205, 286, "A", "s")
-badge(916, 210, "B", "s")
-badge(1250, 220, "C", "v")
-badge(1000, 460, "D", "s")
+# ------------------------------------------------------------------ right column (resource group)
+node("azure/postgresql.svg", 1240, 215, "Azure Database for PostgreSQL",
+     ["spiffepg1df7fda · B1ms · PG 16", "Entra auth only · password auth off"], 52)
+region(1150, 312, 220, 36, "#f0f7ff", "#0969da", rx=6, sw=1)
+t(1162, 334, "appdb · role id-spiffe-workload", size=11, weight="600", color="#0969da")
+region(1150, 367, 220, 36, "#fff6ef", "#bc4c00", rx=6, sw=1)
+t(1162, 389, "spire · role id-spire-server", size=11, weight="600", color="#bc4c00")
+t(1150, 425, "Firewall: allow 172.170.149.93 only", size=10.5, color="#57606a", italic=True)
+node("azure/managed-identity.svg", 1175, 515, "id-spiffe-workload",
+     ["issuer: SPIRE OIDC", "sub: workload SPIFFE ID"], 40)
+node("azure/managed-identity.svg", 1305, 515, "id-spire-server",
+     ["issuer: AKS OIDC", "sub: SA spire-server"], 40)
+node("azure/acr.svg", 1240, 800, "Container Registry", ["spiffeacr1df7fd · admin off", "spiffe-pg-demo:v1"], 48)
 
-# ---------------------------------------------------------------- legend
-group(1265, 820, 440, 420, "Legend", "#ffffff", "#57606a")
-ly = 850
+# ------------------------------------------------------------------ external, left
+node("azure/certificate.svg", 135, 300, "Let's Encrypt", ["ACME · TLS-ALPN-01", "90-day cert, auto-renew"], 48)
+node("azure/acr.svg", 135, 540, "ghcr.io · cgr.dev", ["public SPIRE images"], 44)
+node("azure/user.svg", 135, 820, "Operator", ["az · kubectl · docker", "(setup only)"], 44)
+
+# ------------------------------------------------------------------ edges (order = draw order; later ones bridge)
+edge("M1520,108 V100 H880 V236", "v")                                   # C
+edge("M1440,505 H1400 V1142 H560 V1046", "v")                           # 3
+edge("M111,300 H60 V1158 H530 V1046", "g", both=True)                       # Let's Encrypt <-> inbound IP
+edge("M514,408 H560 V258 H618", "p")                                    # TokenReview
+edge("M947,410 H1074 V155 H1420 V262 H1438", "w", both=True)            # 2
+edge("M514,392 H530 V332 H1066 V140 H1430 V222 H1438", "s", both=True)  # B
+edge("M514,400 H545 V346 H1090 V385 H1148", "s")                        # D
+edge("M947,424 H1082 V330 H1148", "w")                                  # 4
+edge("M444,258 H490 V386", "s")                                         # A
+edge("M925,490 V656", "w")                                              # 1
+edge("M626,428 H516", "p")                                              # Service -> server
+edge("M466,404 H394", "p")                                              # notifier -> ConfigMap
+edge("M466,424 H425 V590 H466", "p", both=True)                         # node attestation + SVID sync
+edge("M370,480 V612 H466", "p")                                         # ConfigMap -> agent (trust bundle)
+edge("M540,936 V770 H514", "v")                                         # inbound :443 -> Service spire-oidc
+edge("M512,760 H740 V600 H674", "v")                                    # Service -> spire-oidc pod
+edge("M650,578 V560 H860 V668 H901", "p")                                    # spire-oidc reads JWKS via socket
+edge("M514,606 H560 V692 H901", "p")                                    # agent serves socket
+edge("M514,618 H572 V800 H903", "p")                                    # agent -> kubelet (attest pods)
+edge("M1240,776 V720 H1050 V438 H949", "g")                        # image pull
+edge("M1014,1060 H1110 V800 H1214", "g")                                # kubelet identity -> ACR
+edge("M163,540 H298", "g")                                              # public images
+edge("M163,820 H278", "g")                                              # operator
+
+# ------------------------------------------------------------------ edge labels
+t(1000, 96, "C  Entra fetches AKS issuer discovery + JWKS", size=10.5, color=C["v"], halo=True)
+t(1150, 136, "B  SA token → access token", size=10.5, color=C["s"], halo=True)
+t(1150, 151, "2  JWT-SVID → access token", size=10.5, color=C["w"], halo=True)
+t(431, 540, "attest · :8081", size=10, color=C["p"], halo=True)
+t(662, 552, "JWKS via Workload API", size=10, color=C["p"], halo=True)
+t(700, 686, "Workload API", size=10, color=C["p"], halo=True)
+t(588, 796, "workload attestation", size=10, color=C["p"], halo=True)
+t(546, 862, "inbound :443", size=10, color=C["v"], halo=True)
+t(1100, 714, "image pull (kubelet identity)", size=10, color=C["g"], halo=True)
+t(170, 532, "SPIRE images", size=10, color=C["g"], halo=True)
+t(1170, 1136, "3  Entra fetches https://spiffe-oidc-1df7fd…/.well-known/openid-configuration + /keys",
+  size=10.5, color=C["v"], halo=True, anchor="end")
+t(80, 1153, "ACME order + TLS-ALPN-01 validation", size=10.5, color=C["g"], halo=True)
+
+# ------------------------------------------------------------------ badges
+badge(925, 600, "1", "w")
+badge(1074, 250, "2", "w")
+badge(1400, 820, "3", "v")
+badge(1082, 400, "4", "w")
+badge(490, 345, "A", "s")
+badge(760, 332, "B", "s")
+badge(880, 140, "C", "v")
+badge(960, 346, "D", "s")
+
+# ------------------------------------------------------------------ legend
+region(1420, 560, 345, 470, "#ffffff", "#8c959f", rx=14, sw=1.2)
+t(1436, 584, "How the pieces talk", size=14, weight="700")
+ly = 612
 
 
-def leg(color, title, items, dashed=False):
+def leg(c, title, rows):
     global ly
-    da = ' stroke-dasharray="6 4"' if dashed else ""
-    out.append(f'<line x1="1280" y1="{ly - 4}" x2="1310" y2="{ly - 4}" stroke="{C[color]}" stroke-width="2.5"{da}/>')
-    t(1318, ly, title, size=11.5, weight="600", color=C[color])
-    ly += 15
-    for it in items:
-        t(1290, ly, it, size=10.5, color="#424a53")
-        ly += 13.5
-    ly += 7
+    out.append(f'<line x1="1436" y1="{ly - 4}" x2="1466" y2="{ly - 4}" stroke="{C[c]}" stroke-width="2.5" '
+               f'stroke-dasharray="3 4" stroke-linecap="round"/>')
+    t(1474, ly, title, size=12, weight="700", color=C[c])
+    ly += 18
+    for b, s in rows:
+        if b:
+            badge(1446, ly - 4, b, c)
+        for i, line in enumerate(s.split("\n")):
+            t(1462, ly + i * 13, line, size=10.5, color="#424a53")
+        ly += 13 * len(s.split("\n")) + 6
+    ly += 8
 
 
-leg("w", "Workload → Postgres (SPIRE federation)", [
-    "1  fetch JWT-SVID, aud api://AzureADTokenExchange, RS256, 5 min",
-    "2  exchange at Entra: client_assertion = JWT-SVID,",
-    "    client_id = id-spiffe-workload, scope ossrdbms-aad/.default",
-    "4  TLS 5432 to appdb as id-spiffe-workload, password = token",
+leg("w", "Workload → Postgres (via SPIRE)", [
+    ("1", "app gets a JWT-SVID from the agent socket\naud api://AzureADTokenExchange · RS256 · 5 min"),
+    ("2", "exchanges it at Entra as client_assertion\nfor id-spiffe-workload"),
+    ("4", "connects to appdb (TLS 5432)\nas id-spiffe-workload, token = password"),
 ])
-leg("s", "SPIRE server → Postgres (AKS workload identity)", [
-    "A  webhook injects AZURE_* env + projected SA token (1 h)",
-    "B  exchange at Entra: client_assertion = SA token,",
-    "    client_id = id-spire-server",
-    "D  azure_postgres datastore → database spire",
+leg("s", "SPIRE server → Postgres (via AKS)", [
+    ("A", "webhook injects AZURE_* env + projected\nservice-account token (1 h)"),
+    ("B", "azure_postgres datastore exchanges it\nat Entra for id-spire-server"),
+    ("D", "connects to database spire"),
 ])
-leg("v", "Entra verifies the assertion's signature", [
-    "3  SPIRE OIDC discovery + /keys via LB public IP :443",
-    "C  AKS OIDC issuer discovery + JWKS",
+leg("v", "Entra verifies the signature", [
+    ("3", "SPIRE discovery doc + /keys via public IP"),
+    ("C", "AKS issuer discovery doc + JWKS"),
 ])
 leg("p", "SPIRE internals", [
-    "node attestation, SVID sync, TokenReview, trust bundle,",
-    "workload attestation, Workload API socket, JWKS for spire-oidc",
+    ("", "node attestation, SVID sync, TokenReview,\ntrust bundle, workload attestation, Workload API"),
 ])
-leg("g", "Supply chain and operations", [
-    "image pulls, ACR push, ACME certificate",
-], dashed=True)
-t(1280, ly + 2, "All pod egress leaves via LB outbound IP 172.170.149.93.", size=10.5, color="#57606a", italic=True)
-t(1280, ly + 16, "No passwords, client secrets or long-lived certs anywhere.", size=10.5, color="#57606a", italic=True)
-t(1280, ly + 30, "Lines that cross jump over each other (white gap).", size=10.5, color="#57606a", italic=True)
+leg("g", "Images, certificate, operations", [
+    ("", "image pulls, ACR push, Let's Encrypt (ACME)"),
+])
 
+t(32, 1180, "Icons: Microsoft Azure Architecture Icons · Kubernetes icons set (CC BY 4.0)",
+  size=10, color="#8c959f")
 out.append("</svg>")
-open(sys.argv[1], "w").write("\n".join(out) + "\n")
+
+with open(sys.argv[1], "w") as f:
+    f.write("\n".join(out) + "\n")
+
