@@ -1,0 +1,118 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: spire-oidc
+  namespace: spire
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: oidc-discovery-provider
+  namespace: spire
+data:
+  oidc-discovery-provider.conf: |
+    log_level = "INFO"
+    domains   = ["${OIDC_FQDN}"]
+
+    # Publicly trusted TLS cert from Let's Encrypt, auto-renewed (no manually managed cert).
+    serving_cert_source "acme" {
+      cache_dir     = "/run/oidc/acme"
+      directory_url = "https://acme-v02.api.letsencrypt.org/directory"
+      email         = "${ACME_EMAIL}"
+      tos_accepted  = true
+    }
+
+    # Reads the JWT signing keys from the local SPIRE agent (the doc's approach).
+    workload_api {
+      socket_path  = "/run/spire/sockets/agent.sock"
+      trust_domain = "${TRUST_DOMAIN}"
+    }
+
+    # Entra requires "use": "sig" on JWKS keys.
+    set_key_use = true
+
+    health_checks {}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: oidc-acme-cache
+  namespace: spire
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: spire-oidc
+  namespace: spire
+  labels:
+    app: spire-oidc
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: spire-oidc
+  template:
+    metadata:
+      labels:
+        app: spire-oidc
+    spec:
+      serviceAccountName: spire-oidc
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        # allow the non-root process to bind :443
+        sysctls:
+          - name: net.ipv4.ip_unprivileged_port_start
+            value: "0"
+      containers:
+        - name: spire-oidc
+          image: ghcr.io/spiffe/oidc-discovery-provider:${SPIRE_VERSION}
+          args: ["-config", "/run/spire/oidc/config/oidc-discovery-provider.conf"]
+          ports:
+            - name: https
+              containerPort: 443
+          volumeMounts:
+            - name: spire-agent-socket
+              mountPath: /run/spire/sockets
+              readOnly: true
+            - name: oidc-config
+              mountPath: /run/spire/oidc/config
+              readOnly: true
+            - name: acme-cache
+              mountPath: /run/oidc/acme
+      volumes:
+        - name: spire-agent-socket
+          hostPath:
+            path: /run/spire/sockets
+            type: Directory
+        - name: oidc-config
+          configMap:
+            name: oidc-discovery-provider
+        - name: acme-cache
+          persistentVolumeClaim:
+            claimName: oidc-acme-cache
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: spire-oidc
+  namespace: spire
+  annotations:
+    # Gives the LB public IP the FQDN <label>.<region>.cloudapp.azure.com
+    service.beta.kubernetes.io/azure-dns-label-name: "${OIDC_DNS_LABEL}"
+spec:
+  type: LoadBalancer
+  selector:
+    app: spire-oidc
+  ports:
+    - name: https
+      port: 443
+      targetPort: https

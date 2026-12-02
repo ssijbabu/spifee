@@ -1,0 +1,226 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: spire
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: spire-server
+  namespace: spire
+  annotations:
+    azure.workload.identity/client-id: "${SPIRE_UAMI_CLIENT_ID}"
+---
+# Trust bundle published by the server's k8sbundle notifier, consumed by agents.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: spire-bundle
+  namespace: spire
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: spire-server-cluster-role
+rules:
+  # k8s_psat node attestation: validate projected SA tokens and look up pods/nodes
+  - apiGroups: ["authentication.k8s.io"]
+    resources: ["tokenreviews"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["pods", "nodes"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: spire-server-cluster-role-binding
+subjects:
+  - kind: ServiceAccount
+    name: spire-server
+    namespace: spire
+roleRef:
+  kind: ClusterRole
+  name: spire-server-cluster-role
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: spire-server-configmap-role
+  namespace: spire
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["spire-bundle"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: spire-server-configmap-role-binding
+  namespace: spire
+subjects:
+  - kind: ServiceAccount
+    name: spire-server
+    namespace: spire
+roleRef:
+  kind: Role
+  name: spire-server-configmap-role
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: spire-server
+  namespace: spire
+data:
+  server.conf: |
+    server {
+      bind_address = "0.0.0.0"
+      bind_port = "8081"
+      socket_path = "/tmp/spire-server/private/api.sock"
+      trust_domain = "${TRUST_DOMAIN}"
+      data_dir = "/run/spire/data"
+      log_level = "INFO"
+
+      # Entra only accepts RS256-signed external tokens; SPIRE defaults to ES256.
+      ca_key_type  = "rsa-2048"
+      jwt_key_type = "rsa-2048"
+      # Must equal the federated credential "issuer" and the OIDC discovery URL.
+      jwt_issuer = "${OIDC_ISSUER}"
+
+      # Everything is short-lived and rotated automatically.
+      ca_ttl                = "24h"
+      default_x509_svid_ttl = "1h"
+      default_jwt_svid_ttl  = "5m"
+
+      ca_subject = {
+        country      = ["US"]
+        organization = ["SPIFFE"]
+        common_name  = ""
+      }
+    }
+
+    plugins {
+      # Azure Database for PostgreSQL with Entra auth. The Entra token comes from AKS workload
+      # identity federation (projected SA token -> federated credential on ${SPIRE_UAMI}).
+      # No password in the connection string; the token is the password.
+      DataStore "sql" {
+        plugin_data {
+          database_type "azure_postgres" {
+            auth_type = "workload_identity"
+          }
+          connection_string = "host=${PG_FQDN} port=5432 dbname=${SPIRE_DB} user=${SPIRE_UAMI} sslmode=verify-full"
+        }
+      }
+
+      # Agents prove node identity with a projected, audience-bound, short-lived SA token.
+      NodeAttestor "k8s_psat" {
+        plugin_data {
+          clusters = {
+            "${CLUSTER_NAME}" = {
+              service_account_allow_list = ["spire:spire-agent"]
+            }
+          }
+        }
+      }
+
+      KeyManager "disk" {
+        plugin_data {
+          keys_path = "/run/spire/data/keys.json"
+        }
+      }
+
+      Notifier "k8sbundle" {
+        plugin_data {
+          namespace = "spire"
+        }
+      }
+    }
+
+    health_checks {
+      listener_enabled = true
+      bind_address     = "0.0.0.0"
+      bind_port        = "8080"
+      live_path        = "/live"
+      ready_path       = "/ready"
+    }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: spire-server
+  namespace: spire
+  labels:
+    app: spire-server
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: spire-server
+  serviceName: spire-server
+  template:
+    metadata:
+      labels:
+        app: spire-server
+        azure.workload.identity/use: "true"
+    spec:
+      serviceAccountName: spire-server
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+        - name: spire-server
+          image: ghcr.io/spiffe/spire-server:${SPIRE_VERSION}
+          args: ["-config", "/run/spire/config/server.conf"]
+          ports:
+            - containerPort: 8081
+          volumeMounts:
+            - name: spire-config
+              mountPath: /run/spire/config
+              readOnly: true
+            - name: spire-data
+              mountPath: /run/spire/data
+            - name: spire-server-socket
+              mountPath: /tmp/spire-server/private
+          livenessProbe:
+            httpGet: { path: /live, port: 8080 }
+            initialDelaySeconds: 15
+            periodSeconds: 60
+          readinessProbe:
+            httpGet: { path: /ready, port: 8080 }
+            initialDelaySeconds: 5
+            periodSeconds: 5
+      volumes:
+        - name: spire-config
+          configMap:
+            name: spire-server
+        - name: spire-server-socket
+          emptyDir: {}
+  # Holds only the CA/JWT signing keys (KeyManager "disk", rotated every ca_ttl).
+  # All other server state lives in the Postgres "spire" database.
+  volumeClaimTemplates:
+    - metadata:
+        name: spire-data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: spire-server
+  namespace: spire
+spec:
+  type: ClusterIP
+  selector:
+    app: spire-server
+  ports:
+    - name: grpc
+      port: 8081
+      targetPort: 8081
+      protocol: TCP

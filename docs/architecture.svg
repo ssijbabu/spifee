@@ -1,0 +1,326 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1720" height="1300" viewBox="0 0 1720 1300" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-label="Architecture: SPIFFE/SPIRE on AKS with Azure PostgreSQL via Entra workload identity federation">
+<defs>
+<marker id="e-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0969da"/></marker>
+<marker id="s-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0969da"/></marker>
+<marker id="e-s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#bc4c00"/></marker>
+<marker id="s-s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#bc4c00"/></marker>
+<marker id="e-v" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1a7f37"/></marker>
+<marker id="s-v" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1a7f37"/></marker>
+<marker id="e-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8250df"/></marker>
+<marker id="s-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8250df"/></marker>
+<marker id="e-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#57606a"/></marker>
+<marker id="s-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#57606a"/></marker>
+</defs>
+<rect x="0" y="0" width="1720" height="1300" rx="0" fill="#ffffff" stroke="#ffffff" stroke-width="1.2"/>
+<text x="20" y="34" font-size="18" font-weight="700" fill="#1f2328" text-anchor="start">SPIFFE/SPIRE on AKS → Azure Database for PostgreSQL · Microsoft Entra workload identity federation only</text>
+<text x="20" y="56" font-size="12.5" font-weight="normal" fill="#57606a" text-anchor="start">Actual deployment · subscription “Azure subscription 1” · no passwords, client secrets, storage keys or registry passwords</text>
+<rect x="20" y="72" width="1222" height="1170" rx="10" fill="#f6f8fa" stroke="#57606a" stroke-width="1.4"/>
+<text x="32" y="90" font-size="12" font-weight="600" fill="#57606a" text-anchor="start">Azure subscription · resource group spiffe-rg</text>
+<rect x="40" y="130" width="840" height="790" rx="10" fill="#f3f8ff" stroke="#0969da" stroke-width="1.4"/>
+<text x="52" y="148" font-size="12" font-weight="600" fill="#0969da" text-anchor="start">AKS cluster spiffe-aks · centralus · Kubernetes 1.36 · system-assigned identity · OIDC issuer + workload identity enabled</text>
+<rect x="60" y="162" width="800" height="98" rx="10" fill="#ddf4ff" stroke="#0969da" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="72" y="180" font-size="12" font-weight="600" fill="#0969da" text-anchor="start">Control plane (Azure-managed)</text>
+<rect x="60" y="278" width="800" height="628" rx="10" fill="#ffffff" stroke="#0969da" stroke-width="1.4"/>
+<text x="848" y="296" font-size="12" font-weight="600" fill="#0969da" text-anchor="end">Node pool · 2× Standard_D2s_v4 · one spire-agent per node</text>
+<rect x="75" y="308" width="500" height="585" rx="10" fill="#fbf8ff" stroke="#8250df" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="87" y="326" font-size="12" font-weight="600" fill="#8250df" text-anchor="start">namespace spire</text>
+<rect x="595" y="308" width="250" height="235" rx="10" fill="#f5faff" stroke="#0969da" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="607" y="326" font-size="12" font-weight="600" fill="#0969da" text-anchor="start">namespace demo-spiffe</text>
+<rect x="595" y="560" width="250" height="333" rx="10" fill="#fffbea" stroke="#9a6700" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="607" y="578" font-size="12" font-weight="600" fill="#9a6700" text-anchor="start">node host</text>
+<rect x="40" y="940" width="840" height="200" rx="10" fill="#ffffff" stroke="#57606a" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="52" y="958" font-size="12" font-weight="600" fill="#57606a" text-anchor="start">Node resource group MC_spiffe-rg_spiffe-aks_centralus</text>
+<rect x="920" y="470" width="305" height="310" rx="10" fill="#ffffff" stroke="#57606a" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="932" y="488" font-size="12" font-weight="600" fill="#57606a" text-anchor="start">User-assigned managed identities</text>
+<rect x="1265" y="72" width="440" height="345" rx="10" fill="#f6f0ff" stroke="#8250df" stroke-width="1.4"/>
+<text x="1277" y="90" font-size="12" font-weight="600" fill="#8250df" text-anchor="start">Microsoft Entra ID (tenant)</text>
+<rect x="75" y="188" width="230" height="60" rx="8" fill="#ffffff" stroke="#0969da" stroke-width="1.2"/>
+<text x="85" y="206" font-size="12.5" font-weight="600" fill="#1f2328" text-anchor="start">Workload identity webhook</text>
+<text x="85" y="224" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">mutates pods labelled</text>
+<text x="85" y="238" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">azure.workload.identity/use=true</text>
+<rect x="320" y="188" width="250" height="60" rx="8" fill="#ffffff" stroke="#0969da" stroke-width="1.2"/>
+<text x="330" y="206" font-size="12.5" font-weight="600" fill="#1f2328" text-anchor="start">Kubernetes API server</text>
+<text x="330" y="224" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">TokenReview · pods · nodes · ConfigMaps</text>
+<text x="330" y="238" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">(kubectl from operator)</text>
+<rect x="585" y="188" width="260" height="60" rx="8" fill="#ffffff" stroke="#0969da" stroke-width="1.2"/>
+<text x="595" y="206" font-size="12.5" font-weight="600" fill="#1f2328" text-anchor="start">AKS OIDC issuer (public, Azure-hosted)</text>
+<text x="595" y="224" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">centralus.oic.prod-aks.azure.com/…</text>
+<text x="595" y="238" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">signs projected SA tokens</text>
+<rect x="90" y="338" width="260" height="235" rx="8" fill="#ffffff" stroke="#8250df" stroke-width="1.2"/>
+<text x="100" y="356" font-size="12.5" font-weight="600" fill="#1f2328" text-anchor="start">spire-server-0 (StatefulSet)</text>
+<text x="100" y="374" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">ghcr.io/spiffe/spire-server:1.16.0</text>
+<text x="100" y="388" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">trust domain spiffe.internal</text>
+<text x="100" y="402" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">CA + JWT keys rsa-2048 (RS256)</text>
+<text x="100" y="416" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">jwt_issuer = https://spiffe-oidc-1df7fd.…</text>
+<text x="100" y="430" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">ca_ttl 24h · X509-SVID 1h · JWT-SVID 5m</text>
+<text x="100" y="444" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">NodeAttestor k8s_psat</text>
+<text x="100" y="458" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">DataStore sql: azure_postgres</text>
+<text x="100" y="472" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">  auth_type = workload_identity</text>
+<text x="100" y="486" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">KeyManager disk · Notifier k8sbundle</text>
+<text x="100" y="500" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">SA spire-server → id-spire-server</text>
+<text x="100" y="514" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">env AZURE_CLIENT_ID / TENANT_ID /</text>
+<text x="100" y="528" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">  FEDERATED_TOKEN_FILE (injected)</text>
+<rect x="90" y="588" width="110" height="44" rx="8" fill="#fffbea" stroke="#9a6700" stroke-width="1.2"/>
+<text x="100" y="606" font-size="12.5" font-weight="600" fill="#1f2328" text-anchor="start">PVC spire-data</text>
+<text x="100" y="624" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">signing keys only</text>
+<rect x="90" y="650" width="260" height="205" rx="8" fill="#ffffff" stroke="#8250df" stroke-width="1.2"/>
+<text x="100" y="668" font-size="12.5" font-weight="600" fill="#1f2328" text-anchor="start">spire-agent (DaemonSet)</text>
+<text x="100" y="686" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">ghcr.io/spiffe/spire-agent:1.16.0</text>
+<text x="100" y="700" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">hostNetwork · hostPID · runs as root</text>
+<text x="100" y="714" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">NodeAttestor k8s_psat</text>
+<text x="100" y="728" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">  projected SA token, aud spire-server, 2h</text>
+<text x="100" y="742" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">WorkloadAttestor k8s (kubelet :10250)</text>
+<text x="100" y="756" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">KeyManager memory</text>
+<text x="100" y="770" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">trust bundle ← ConfigMap spire-bundle</text>
+<text x="100" y="784" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">serves Workload API on</text>
+<text x="100" y="798" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">  /run/spire/sockets/agent.sock</text>
+<text x="100" y="812" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">SPIFFE ID …/ns/spire/sa/spire-agent</text>
+<rect x="370" y="338" width="190" height="48" rx="8" fill="#ffffff" stroke="#8250df" stroke-width="1.2"/>
+<text x="380" y="356" font-size="12.5" font-weight="600" fill="#1f2328" text-anchor="start">Service spire-server</text>
+<text x="380" y="374" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">ClusterIP · TCP 8081</text>
+<rect x="370" y="400" width="190" height="48" rx="8" fill="#ffffff" stroke="#8250df" stroke-width="1.2"/>
+<text x="380" y="418" font-size="12.5" font-weight="600" fill="#1f2328" text-anchor="start">ConfigMap spire-bundle</text>
+<text x="380" y="436" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">X.509 trust bundle</text>
+<rect x="370" y="462" width="190" height="168" rx="8" fill="#ffffff" stroke="#8250df" stroke-width="1.2"/>
+<text x="380" y="480" font-size="12.5" font-weight="600" fill="#1f2328" text-anchor="start">spire-oidc (Deployment)</text>
+<text x="380" y="498" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">oidc-discovery-provider:1.16.0</text>
+<text x="380" y="512" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">HTTPS :443 (uid 1000)</text>
+<text x="380" y="526" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">serving_cert_source acme</text>
+<text x="380" y="540" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">keys from Workload API</text>
+<text x="380" y="554" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">set_key_use = true</text>
+<text x="380" y="568" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">serves /.well-known/</text>
+<text x="380" y="582" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">  openid-configuration, /keys</text>
+<text x="380" y="596" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">SPIFFE ID …/oidc-discovery</text>
+<rect x="370" y="642" width="190" height="58" rx="8" fill="#ffffff" stroke="#8250df" stroke-width="1.2"/>
+<text x="380" y="660" font-size="12.5" font-weight="600" fill="#1f2328" text-anchor="start">Service spire-oidc</text>
+<text x="380" y="678" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">LoadBalancer · TCP 443</text>
+<text x="380" y="692" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">dns label spiffe-oidc-1df7fd</text>
+<rect x="370" y="712" width="190" height="40" rx="8" fill="#fffbea" stroke="#9a6700" stroke-width="1.2"/>
+<text x="380" y="730" font-size="12.5" font-weight="600" fill="#1f2328" text-anchor="start">PVC oidc-acme-cache</text>
+<text x="380" y="748" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">ACME account + TLS cert</text>
+<rect x="610" y="338" width="220" height="192" rx="8" fill="#ffffff" stroke="#0969da" stroke-width="1.2"/>
+<text x="620" y="356" font-size="12.5" font-weight="600" fill="#1f2328" text-anchor="start">spiffe-pg-demo (Deployment)</text>
+<text x="620" y="374" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">spiffeacr1df7fd.azurecr.io/</text>
+<text x="620" y="388" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">  spiffe-pg-demo:v1 (Go, distroless)</text>
+<text x="620" y="402" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">SA demo-sa (no SA token mounted)</text>
+<text x="620" y="416" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">SPIFFE ID spiffe://spiffe.internal/</text>
+<text x="620" y="430" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">  ns/demo-spiffe/sa/demo-sa</text>
+<text x="620" y="444" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">go-spiffe → azidentity</text>
+<text x="620" y="458" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">  ClientAssertionCredential → pgx</text>
+<text x="620" y="472" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">every 30 s: INSERT INTO visits</text>
+<text x="620" y="486" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">env: tenant, client ID, PG host/user/db</text>
+<rect x="610" y="590" width="220" height="55" rx="8" fill="#ffffff" stroke="#9a6700" stroke-width="1.2"/>
+<text x="620" y="608" font-size="12.5" font-weight="600" fill="#1f2328" text-anchor="start">hostPath /run/spire/sockets</text>
+<text x="620" y="626" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">agent.sock = SPIFFE Workload API</text>
+<rect x="610" y="665" width="220" height="50" rx="8" fill="#ffffff" stroke="#9a6700" stroke-width="1.2"/>
+<text x="620" y="683" font-size="12.5" font-weight="600" fill="#1f2328" text-anchor="start">kubelet :10250</text>
+<text x="620" y="701" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">pod metadata for k8s attestor</text>
+<text x="610" y="742" font-size="10.5" font-weight="normal" fill="#57606a" text-anchor="start" font-style="italic">socket mounted read-only into</text>
+<text x="610" y="756" font-size="10.5" font-weight="normal" fill="#57606a" text-anchor="start" font-style="italic">spire-oidc and spiffe-pg-demo</text>
+<rect x="60" y="972" width="390" height="150" rx="8" fill="#ffffff" stroke="#8c959f" stroke-width="1.2"/>
+<text x="70" y="990" font-size="12.5" font-weight="600" fill="#1f2328" text-anchor="start">Azure Load Balancer (Standard)</text>
+<text x="70" y="1008" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">Inbound · public IP 172.134.114.12</text>
+<text x="70" y="1022" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">  spiffe-oidc-1df7fd.centralus.cloudapp.azure.com</text>
+<text x="70" y="1036" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">  TCP 443 → Service spire-oidc → pod :443</text>
+<text x="70" y="1050" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">Outbound SNAT · public IP 172.170.149.93</text>
+<text x="70" y="1064" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">  all pod egress (Entra, Postgres, ACME, registries)</text>
+<text x="70" y="1078" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">  = the only IP allowed by the Postgres firewall</text>
+<rect x="470" y="972" width="190" height="70" rx="8" fill="#ffffff" stroke="#8c959f" stroke-width="1.2"/>
+<text x="480" y="990" font-size="12.5" font-weight="600" fill="#1f2328" text-anchor="start">VM scale set</text>
+<text x="480" y="1008" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">2× Standard_D2s_v4</text>
+<text x="480" y="1022" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">aks-vnet 10.224.0.0/16</text>
+<text x="480" y="1036" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">CNI overlay · pods 10.244/16</text>
+<rect x="470" y="1052" width="190" height="70" rx="8" fill="#ffffff" stroke="#8c959f" stroke-width="1.2"/>
+<text x="480" y="1070" font-size="12.5" font-weight="600" fill="#1f2328" text-anchor="start">Managed disks</text>
+<text x="480" y="1088" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">PVC spire-data (1 Gi)</text>
+<text x="480" y="1102" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">PVC oidc-acme-cache (1 Gi)</text>
+<text x="480" y="1116" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">(Azure Disk CSI)</text>
+<rect x="680" y="972" width="180" height="70" rx="8" fill="#ffffff" stroke="#8c959f" stroke-width="1.2"/>
+<text x="690" y="990" font-size="12.5" font-weight="600" fill="#1f2328" text-anchor="start">Kubelet identity</text>
+<text x="690" y="1008" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">user-assigned, AKS-managed</text>
+<text x="690" y="1022" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">AcrPull on spiffeacr1df7fd</text>
+<rect x="920" y="140" width="305" height="310" rx="8" fill="#ffffff" stroke="#0969da" stroke-width="1.2"/>
+<text x="930" y="158" font-size="12.5" font-weight="600" fill="#1f2328" text-anchor="start">Azure Database for PostgreSQL</text>
+<text x="930" y="176" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">Flexible Server spiffepg1df7fda</text>
+<text x="930" y="190" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">centralus · Burstable B1ms · PG 16 · 32 GiB</text>
+<text x="930" y="204" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">Microsoft Entra auth: Enabled</text>
+<text x="930" y="218" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">Password auth: Disabled</text>
+<text x="930" y="232" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">Entra admin: signed-in user (setup only)</text>
+<text x="930" y="246" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">Public access: firewall rules only</text>
+<text x="930" y="260" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">  rule aks-egress = 172.170.149.93</text>
+<text x="930" y="274" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">TLS required · port 5432</text>
+<rect x="932" y="330" width="140" height="108" rx="8" fill="#f5faff" stroke="#0969da" stroke-width="1.2"/>
+<text x="942" y="348" font-size="12.5" font-weight="600" fill="#1f2328" text-anchor="start">database appdb</text>
+<text x="942" y="366" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">role id-spiffe-workload</text>
+<text x="942" y="380" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">(pgaadauth, service)</text>
+<text x="942" y="394" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">CONNECT · USAGE +</text>
+<text x="942" y="408" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">CREATE on public</text>
+<text x="942" y="422" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">table visits</text>
+<rect x="1078" y="330" width="137" height="108" rx="8" fill="#fff8f2" stroke="#bc4c00" stroke-width="1.2"/>
+<text x="1088" y="348" font-size="12.5" font-weight="600" fill="#1f2328" text-anchor="start">database spire</text>
+<text x="1088" y="366" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">role id-spire-server</text>
+<text x="1088" y="380" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">(pgaadauth, service)</text>
+<text x="1088" y="394" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">CONNECT · USAGE +</text>
+<text x="1088" y="408" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">CREATE on public</text>
+<text x="1088" y="422" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">owns 13 SPIRE tables</text>
+<rect x="932" y="500" width="281" height="130" rx="8" fill="#ffffff" stroke="#0969da" stroke-width="1.2"/>
+<text x="942" y="518" font-size="12.5" font-weight="600" fill="#1f2328" text-anchor="start">id-spiffe-workload (eastus)</text>
+<text x="942" y="536" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">federated credential AccessUsingSpiffe</text>
+<text x="942" y="550" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">issuer https://spiffe-oidc-1df7fd.</text>
+<text x="942" y="564" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">  centralus.cloudapp.azure.com</text>
+<text x="942" y="578" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">subject spiffe://spiffe.internal/</text>
+<text x="942" y="592" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">  ns/demo-spiffe/sa/demo-sa</text>
+<text x="942" y="606" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">audience api://AzureADTokenExchange</text>
+<rect x="932" y="640" width="281" height="130" rx="8" fill="#ffffff" stroke="#bc4c00" stroke-width="1.2"/>
+<text x="942" y="658" font-size="12.5" font-weight="600" fill="#1f2328" text-anchor="start">id-spire-server (centralus)</text>
+<text x="942" y="676" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">federated credential spire-server-aks</text>
+<text x="942" y="690" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">issuer AKS OIDC issuer</text>
+<text x="942" y="704" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">  centralus.oic.prod-aks.azure.com/…</text>
+<text x="942" y="718" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">subject system:serviceaccount:</text>
+<text x="942" y="732" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">  spire:spire-server</text>
+<text x="942" y="746" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">audience api://AzureADTokenExchange</text>
+<rect x="920" y="795" width="305" height="95" rx="8" fill="#ffffff" stroke="#57606a" stroke-width="1.2"/>
+<text x="930" y="813" font-size="12.5" font-weight="600" fill="#1f2328" text-anchor="start">Azure Container Registry</text>
+<text x="930" y="831" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">spiffeacr1df7fd (eastus) · Basic</text>
+<text x="930" y="845" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">admin user disabled · repo spiffe-pg-demo:v1</text>
+<text x="930" y="859" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">pulled by kubelet identity (AcrPull)</text>
+<rect x="1280" y="104" width="410" height="118" rx="8" fill="#ffffff" stroke="#8250df" stroke-width="1.2"/>
+<text x="1290" y="122" font-size="12.5" font-weight="600" fill="#1f2328" text-anchor="start">Token endpoint</text>
+<text x="1290" y="140" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">login.microsoftonline.com/&lt;tenant&gt;/oauth2/v2.0/token</text>
+<text x="1290" y="154" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">grant_type=client_credentials</text>
+<text x="1290" y="168" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">client_assertion_type=jwt-bearer + client_assertion</text>
+<text x="1290" y="182" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">→ access token, aud https://ossrdbms-aad.database.windows.net</text>
+<text x="1290" y="196" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">(managed-identity access tokens live 24 h)</text>
+<rect x="1280" y="236" width="410" height="168" rx="8" fill="#ffffff" stroke="#8250df" stroke-width="1.2"/>
+<text x="1290" y="254" font-size="12.5" font-weight="600" fill="#1f2328" text-anchor="start">Federated credential check</text>
+<text x="1290" y="272" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">match iss + sub + aud of the assertion to a federated</text>
+<text x="1290" y="286" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">  credential on the managed identity (client_id)</text>
+<text x="1290" y="300" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">GET {iss}/.well-known/openid-configuration</text>
+<text x="1290" y="314" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">GET jwks_uri → verify RS256 signature (kid, use=sig)</text>
+<text x="1290" y="328" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">check exp / nbf</text>
+<text x="1290" y="342" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">3: issuer = SPIRE OIDC discovery (via LB public IP)</text>
+<text x="1290" y="356" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">C: issuer = AKS OIDC issuer</text>
+<rect x="1265" y="440" width="440" height="86" rx="8" fill="#ffffff" stroke="#8c959f" stroke-width="1.2"/>
+<text x="1275" y="458" font-size="12.5" font-weight="600" fill="#1f2328" text-anchor="start">Let's Encrypt (ACME v2)</text>
+<text x="1275" y="476" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">issues + auto-renews the TLS cert for</text>
+<text x="1275" y="490" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">spiffe-oidc-1df7fd.centralus.cloudapp.azure.com</text>
+<text x="1275" y="504" font-size="11" font-weight="normal" fill="#424a53" text-anchor="start">challenge TLS-ALPN-01 on :443 · 90-day cert</text>
+<rect x="1265" y="545" width="440" height="70" rx="8" fill="#ffffff" stroke="#8c959f" stroke-width="1.2"/>
+<text x="1275" y="563" font-size="12.5" font-weight="600" fill="#1f2328" text-anchor="start">Public container registries</text>
+<text x="1275" y="581" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">ghcr.io/spiffe: spire-server · spire-agent · oidc-discovery-provider :1.16.0</text>
+<text x="1275" y="595" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">cgr.dev/chainguard/wait-for-it (agent init container)</text>
+<rect x="1265" y="635" width="440" height="165" rx="8" fill="#ffffff" stroke="#8c959f" stroke-width="1.2"/>
+<text x="1275" y="653" font-size="12.5" font-weight="600" fill="#1f2328" text-anchor="start">Operator workstation (setup only)</text>
+<text x="1275" y="671" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">az CLI signed in with Entra · kubectl · docker buildx</text>
+<text x="1275" y="685" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">scripts 01-infra → 02-federation → 03-postgres → 04-spire → 05-workload</text>
+<text x="1275" y="699" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">az acr login (Entra token) → docker push</text>
+<text x="1275" y="713" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">kubectl → AKS API: manifests, spire-server entry create</text>
+<text x="1275" y="727" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">admin SQL: psql in docker, Entra token as password, through</text>
+<text x="1275" y="741" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">  temporary firewall rule admin-tmp (deleted afterwards)</text>
+<text x="1275" y="755" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">is the Postgres Entra admin (pgaadauth_create_principal)</text>
+<path d="M1280,380 H1256 V1180 H300 V1124" fill="none" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>
+<path d="M1280,380 H1256 V1180 H300 V1124" fill="none" stroke="#1a7f37" stroke-width="2" stroke-linejoin="round" marker-end="url(#e-v)"/>
+<path d="M1265,495 H1246 V1200 H220 V1124" fill="none" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>
+<path d="M1265,495 H1246 V1200 H220 V1124" fill="none" stroke="#57606a" stroke-width="2" stroke-linejoin="round" stroke-dasharray="6 4" marker-end="url(#e-g)" marker-start="url(#s-g)"/>
+<path d="M1280,320 H1250 V100 H870 V218 H847" fill="none" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>
+<path d="M1280,320 H1250 V100 H870 V218 H847" fill="none" stroke="#1a7f37" stroke-width="2" stroke-linejoin="round" marker-end="url(#e-v)"/>
+<path d="M335,338 V250" fill="none" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>
+<path d="M335,338 V250" fill="none" stroke="#8250df" stroke-width="2" stroke-linejoin="round" marker-end="url(#e-p)"/>
+<path d="M832,353 H888 V120 H1278" fill="none" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>
+<path d="M832,353 H888 V120 H1278" fill="none" stroke="#0969da" stroke-width="2" stroke-linejoin="round" marker-end="url(#e-w)" marker-start="url(#s-w)"/>
+<path d="M240,338 V266 H916 V136 H1278" fill="none" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>
+<path d="M240,338 V266 H916 V136 H1278" fill="none" stroke="#bc4c00" stroke-width="2" stroke-linejoin="round" marker-end="url(#e-s)" marker-start="url(#s-s)"/>
+<path d="M285,338 V272 H908 V460 H1146 V440" fill="none" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>
+<path d="M285,338 V272 H908 V460 H1146 V440" fill="none" stroke="#bc4c00" stroke-width="2" stroke-linejoin="round" marker-end="url(#e-s)"/>
+<path d="M832,480 H896 V400 H930" fill="none" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>
+<path d="M832,480 H896 V400 H930" fill="none" stroke="#0969da" stroke-width="2" stroke-linejoin="round" marker-end="url(#e-w)"/>
+<path d="M720,530 V588" fill="none" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>
+<path d="M720,530 V588" fill="none" stroke="#0969da" stroke-width="2" stroke-linejoin="round" marker-end="url(#e-w)"/>
+<path d="M205,248 V336" fill="none" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>
+<path d="M205,248 V336" fill="none" stroke="#bc4c00" stroke-width="2" stroke-linejoin="round" marker-end="url(#e-s)"/>
+<path d="M440,972 V770 H567 V671 H562" fill="none" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>
+<path d="M440,972 V770 H567 V671 H562" fill="none" stroke="#1a7f37" stroke-width="2" stroke-linejoin="round" marker-end="url(#e-v)"/>
+<path d="M465,642 V632" fill="none" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>
+<path d="M465,642 V632" fill="none" stroke="#1a7f37" stroke-width="2" stroke-linejoin="round" marker-end="url(#e-v)"/>
+<path d="M290,650 V575" fill="none" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>
+<path d="M290,650 V575" fill="none" stroke="#8250df" stroke-width="2" stroke-linejoin="round" marker-end="url(#e-p)" marker-start="url(#s-p)"/>
+<path d="M370,362 H352" fill="none" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>
+<path d="M370,362 H352" fill="none" stroke="#8250df" stroke-width="2" stroke-linejoin="round" marker-end="url(#e-p)"/>
+<path d="M350,412 H368" fill="none" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>
+<path d="M350,412 H368" fill="none" stroke="#8250df" stroke-width="2" stroke-linejoin="round" marker-end="url(#e-p)"/>
+<path d="M370,438 H362 V752 H352" fill="none" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>
+<path d="M370,438 H362 V752 H352" fill="none" stroke="#8250df" stroke-width="2" stroke-linejoin="round" marker-end="url(#e-p)"/>
+<path d="M560,605 H608" fill="none" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>
+<path d="M560,605 H608" fill="none" stroke="#8250df" stroke-width="2" stroke-linejoin="round" marker-end="url(#e-p)"/>
+<path d="M350,800 H590 V618 H608" fill="none" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>
+<path d="M350,800 H590 V618 H608" fill="none" stroke="#8250df" stroke-width="2" stroke-linejoin="round" marker-end="url(#e-p)"/>
+<path d="M350,828 H602 V690 H608" fill="none" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>
+<path d="M350,828 H602 V690 H608" fill="none" stroke="#8250df" stroke-width="2" stroke-linejoin="round" marker-end="url(#e-p)"/>
+<path d="M920,842 H872 V520 H832" fill="none" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>
+<path d="M920,842 H872 V520 H832" fill="none" stroke="#57606a" stroke-width="2" stroke-linejoin="round" stroke-dasharray="6 4" marker-end="url(#e-g)"/>
+<path d="M860,1007 H1072 V892" fill="none" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>
+<path d="M860,1007 H1072 V892" fill="none" stroke="#57606a" stroke-width="2" stroke-linejoin="round" stroke-dasharray="6 4" marker-end="url(#e-g)"/>
+<path d="M1265,600 H1236 V905 H882" fill="none" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>
+<path d="M1265,600 H1236 V905 H882" fill="none" stroke="#57606a" stroke-width="2" stroke-linejoin="round" stroke-dasharray="6 4" marker-end="url(#e-g)"/>
+<path d="M1265,820 H1227" fill="none" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>
+<path d="M1265,820 H1227" fill="none" stroke="#57606a" stroke-width="2" stroke-linejoin="round" stroke-dasharray="6 4" marker-end="url(#e-g)"/>
+<text x="1000" y="96" font-size="10.5" font-weight="normal" fill="#1a7f37" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">C  Entra GETs AKS issuer discovery + JWKS</text>
+<text x="940" y="116" font-size="10.5" font-weight="normal" fill="#0969da" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">2  client_assertion = JWT-SVID → access token</text>
+<text x="940" y="132" font-size="10.5" font-weight="normal" fill="#bc4c00" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">B  client_assertion = SA token → access token</text>
+<text x="341" y="318" font-size="10" font-weight="normal" fill="#8250df" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">TokenReview</text>
+<text x="284" y="598" font-size="10" font-weight="normal" fill="#8250df" text-anchor="end" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">node attest</text>
+<text x="284" y="611" font-size="10" font-weight="normal" fill="#8250df" text-anchor="end" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">(k8s_psat)</text>
+<text x="284" y="624" font-size="10" font-weight="normal" fill="#8250df" text-anchor="end" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">mTLS :8081</text>
+<text x="470" y="795" font-size="10" font-weight="normal" fill="#8250df" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">serves Workload API</text>
+<text x="452" y="843" font-size="10" font-weight="normal" fill="#8250df" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">workload attestation</text>
+<text x="448" y="884" font-size="10" font-weight="normal" fill="#1a7f37" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">inbound HTTPS :443</text>
+<text x="704" y="555" font-size="10" font-weight="normal" fill="#0969da" text-anchor="end" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">fetch JWT-SVID</text>
+<text x="600" y="1174" font-size="10.5" font-weight="normal" fill="#1a7f37" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">3  Entra GETs https://spiffe-oidc-1df7fd…/.well-known/openid-configuration and /keys</text>
+<text x="600" y="1216" font-size="10.5" font-weight="normal" fill="#57606a" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">ACME order + TLS-ALPN-01 validation (:443)</text>
+<text x="960" y="920" font-size="10" font-weight="normal" fill="#57606a" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">SPIRE image pulls</text>
+<text x="1229" y="813" font-size="10" font-weight="normal" fill="#57606a" text-anchor="end" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">push</text>
+<circle cx="720" cy="551" r="10" fill="#0969da" stroke="#ffffff" stroke-width="2"/>
+<text x="720" y="555" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
+<circle cx="888" cy="180" r="10" fill="#0969da" stroke="#ffffff" stroke-width="2"/>
+<text x="888" y="184" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">2</text>
+<circle cx="1256" cy="700" r="10" fill="#1a7f37" stroke="#ffffff" stroke-width="2"/>
+<text x="1256" y="704" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+<circle cx="864" cy="480" r="10" fill="#0969da" stroke="#ffffff" stroke-width="2"/>
+<text x="864" y="484" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">4</text>
+<circle cx="205" cy="286" r="10" fill="#bc4c00" stroke="#ffffff" stroke-width="2"/>
+<text x="205" y="290" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">A</text>
+<circle cx="916" cy="210" r="10" fill="#bc4c00" stroke="#ffffff" stroke-width="2"/>
+<text x="916" y="214" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">B</text>
+<circle cx="1250" cy="220" r="10" fill="#1a7f37" stroke="#ffffff" stroke-width="2"/>
+<text x="1250" y="224" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">C</text>
+<circle cx="1000" cy="460" r="10" fill="#bc4c00" stroke="#ffffff" stroke-width="2"/>
+<text x="1000" y="464" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">D</text>
+<rect x="1265" y="820" width="440" height="420" rx="10" fill="#ffffff" stroke="#57606a" stroke-width="1.4"/>
+<text x="1277" y="838" font-size="12" font-weight="600" fill="#57606a" text-anchor="start">Legend</text>
+<line x1="1280" y1="846" x2="1310" y2="846" stroke="#0969da" stroke-width="2.5"/>
+<text x="1318" y="850" font-size="11.5" font-weight="600" fill="#0969da" text-anchor="start">Workload → Postgres (SPIRE federation)</text>
+<text x="1290" y="865" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">1  fetch JWT-SVID, aud api://AzureADTokenExchange, RS256, 5 min</text>
+<text x="1290" y="878.5" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">2  exchange at Entra: client_assertion = JWT-SVID,</text>
+<text x="1290" y="892.0" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">    client_id = id-spiffe-workload, scope ossrdbms-aad/.default</text>
+<text x="1290" y="905.5" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">4  TLS 5432 to appdb as id-spiffe-workload, password = token</text>
+<line x1="1280" y1="922.0" x2="1310" y2="922.0" stroke="#bc4c00" stroke-width="2.5"/>
+<text x="1318" y="926.0" font-size="11.5" font-weight="600" fill="#bc4c00" text-anchor="start">SPIRE server → Postgres (AKS workload identity)</text>
+<text x="1290" y="941.0" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">A  webhook injects AZURE_* env + projected SA token (1 h)</text>
+<text x="1290" y="954.5" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">B  exchange at Entra: client_assertion = SA token,</text>
+<text x="1290" y="968.0" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">    client_id = id-spire-server</text>
+<text x="1290" y="981.5" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">D  azure_postgres datastore → database spire</text>
+<line x1="1280" y1="998.0" x2="1310" y2="998.0" stroke="#1a7f37" stroke-width="2.5"/>
+<text x="1318" y="1002.0" font-size="11.5" font-weight="600" fill="#1a7f37" text-anchor="start">Entra verifies the assertion's signature</text>
+<text x="1290" y="1017.0" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">3  SPIRE OIDC discovery + /keys via LB public IP :443</text>
+<text x="1290" y="1030.5" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">C  AKS OIDC issuer discovery + JWKS</text>
+<line x1="1280" y1="1047.0" x2="1310" y2="1047.0" stroke="#8250df" stroke-width="2.5"/>
+<text x="1318" y="1051.0" font-size="11.5" font-weight="600" fill="#8250df" text-anchor="start">SPIRE internals</text>
+<text x="1290" y="1066.0" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">node attestation, SVID sync, TokenReview, trust bundle,</text>
+<text x="1290" y="1079.5" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">workload attestation, Workload API socket, JWKS for spire-oidc</text>
+<line x1="1280" y1="1096.0" x2="1310" y2="1096.0" stroke="#57606a" stroke-width="2.5" stroke-dasharray="6 4"/>
+<text x="1318" y="1100.0" font-size="11.5" font-weight="600" fill="#57606a" text-anchor="start">Supply chain and operations</text>
+<text x="1290" y="1115.0" font-size="10.5" font-weight="normal" fill="#424a53" text-anchor="start">image pulls, ACR push, ACME certificate</text>
+<text x="1280" y="1137.5" font-size="10.5" font-weight="normal" fill="#57606a" text-anchor="start" font-style="italic">All pod egress leaves via LB outbound IP 172.170.149.93.</text>
+<text x="1280" y="1151.5" font-size="10.5" font-weight="normal" fill="#57606a" text-anchor="start" font-style="italic">No passwords, client secrets or long-lived certs anywhere.</text>
+<text x="1280" y="1165.5" font-size="10.5" font-weight="normal" fill="#57606a" text-anchor="start" font-style="italic">Lines that cross jump over each other (white gap).</text>
+</svg>

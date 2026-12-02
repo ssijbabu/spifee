@@ -1,0 +1,57 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ${APP_NS}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ${APP_SA}
+  namespace: ${APP_NS}
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: spiffe-pg-demo
+  namespace: ${APP_NS}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: spiffe-pg-demo
+  template:
+    metadata:
+      labels:
+        app: spiffe-pg-demo
+    spec:
+      serviceAccountName: ${APP_SA}
+      containers:
+        - name: app
+          image: ${ACR}.azurecr.io/spiffe-pg-demo:v1
+          env:
+            # Identifiers only: none of these are secrets.
+            - name: SPIFFE_ENDPOINT_SOCKET
+              value: unix:///run/spire/sockets/agent.sock
+            - name: AZURE_TENANT_ID
+              value: "${TENANT_ID}"
+            - name: AZURE_CLIENT_ID
+              value: "${UAMI_CLIENT_ID}"
+            - name: PGHOST
+              value: "${PG_FQDN}"
+            - name: PGUSER
+              value: "${UAMI}"
+            - name: PGDATABASE
+              value: "${PG_DB}"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: spire-agent-socket
+              mountPath: /run/spire/sockets
+              readOnly: true
+      volumes:
+        - name: spire-agent-socket
+          hostPath:
+            path: /run/spire/sockets
+            type: Directory
