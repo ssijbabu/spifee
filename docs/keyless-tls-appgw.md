@@ -27,7 +27,7 @@ Budget for the Managed HSM first: it bills $3.20 per hour in Central US (about $
 | A host name you can get a public certificate for | Clients must trust the certificate | `spiffe-agw-1df7fd.centralus.cloudapp.azure.com` |
 | A public CA that accepts a CSR | Issues the certificate for the HSM key | Let's Encrypt |
 | Azure CLI 2.86 or later, signed in | Data-plane role assignments and the gateway update | Cloud Shell works too |
-| A way to sign a CSR with the HSM key | The key cannot be exported to sign it locally | [`tools/hsm-csr`](https://github.com/ssijbabu/spifee/tree/main/tools/hsm-csr) (Go), or OpenSSL 3 with the Managed HSM TLS offload library |
+| A way to sign a CSR with the HSM key | The key cannot be exported to sign it locally | [`tools/hsm-csr`](../tools/hsm-csr/main.go) (Go), or OpenSSL 3 with the Managed HSM TLS offload library |
 
 Roles for the person doing the setup: Owner or Contributor on the resource group, plus the HSM's local roles granted in step 1 and step 2 (Managed HSM Administrator, then Managed HSM Crypto User).
 
@@ -61,7 +61,7 @@ The HSM is usable only after you activate it by downloading its security domain,
    ```
 4. Wait until **Activation Status** on the Overview page shows **Active** (screenshot below). Keep the downloaded security-domain file with the `.key` files: without both, a lost HSM cannot be recovered.
 
-&#91;image: Managed HSM overview: Activation Status Active, with the Download Security Domain button in the toolbar\]
+![Managed HSM overview: Activation Status Active, with the Download Security Domain button in the toolbar](keyless-tls-hsm-activated.png)
 
 *The Managed HSM after activation: Activation Status shows Active.*
 
@@ -91,7 +91,7 @@ Create an RSA 2048 key inside the HSM that can only sign and verify. Keys create
 
 Note the key identifier without its version, `https://mhsm-spiffe-1df7fd.managedhsm.azure.net/keys/spire-oidc-tls`: it is the **Key URI** in step 5.
 
-&#91;image: Key version page: key type RSA-HSM, size 2048, Exportable false, Sign enabled\]
+![Key version page: key type RSA-HSM, size 2048, Exportable false, Sign enabled](keyless-tls-hsm-key-properties.png)
 
 *The key in the portal (HSM › Settings › Keys › key › version): RSA-HSM, 2048 bits, Exportable false.*
 
@@ -127,11 +127,11 @@ Grant the gateway's user-assigned identity **Managed HSM Crypto User** on this o
 2. Set **Role** to Managed HSM Crypto User, keep **Scope** at *Single Key ("/keys/\<key-name>")* with **Key Name** `spire-oidc-tls`, and under **Security principal** pick the gateway's identity (`id-appgw-spiffe`). Select **Create**.
 3. Check the list: the identity appears as a service principal with scope `/keys/spire-oidc-tls`. The HSM-level **Local RBAC** page lists only HSM-wide assignments, so look on the key itself.
 
-&#91;image: Role assignment form for one key: Role, Scope Single Key, Key Name spire-oidc-tls, Security principal\]
+![Role assignment form for one key: Role, Scope Single Key, Key Name spire-oidc-tls, Security principal](keyless-tls-key-role-assignment-form.png)
 
 *The role assignment form, scoped to a single key.*
 
-&#91;image: Key role assignments: id-appgw-spiffe has Managed HSM Crypto User on /keys/spire-oidc-tls\]
+![Key role assignments: id-appgw-spiffe has Managed HSM Crypto User on /keys/spire-oidc-tls](keyless-tls-key-role-assignments.png)
 
 *Result: the gateway's identity can use only `/keys/spire-oidc-tls`.*
 
@@ -154,11 +154,11 @@ The gateway's TLS certificate gets two values: the HSM key URI and the public ce
 2. Set **Type** to **Managed HSM**, then fill in **Certificate name**, **Certificate** (the issued certificate file from step 3), **Managed identity** (`id-appgw-spiffe`), **Managed HSM** (`mhsm-spiffe-1df7fd`) and **Key URI** (the key ID from step 2). Select **Save**.
 3. Open the HTTPS listener and select this certificate, or use **Bulk update** to move listeners from an old certificate. The list then shows the certificate with **Type** Managed HSM.
 
-&#91;image: Add listener certificate panel with Type Managed HSM: certificate name, certificate file, managed identity, Managed HSM, Key URI\]
+![Add listener certificate panel with Type Managed HSM: certificate name, certificate file, managed identity, Managed HSM, Key URI](keyless-tls-appgw-add-hsm-certificate.png)
 
 *Add listener certificate with Type set to Managed HSM.*
 
-&#91;image: Listener TLS certificates list: agw-spiffeSslCert, Type Managed HSM, key ID on mhsm-spiffe-1df7fd\]
+![Listener TLS certificates list: agw-spiffeSslCert, Type Managed HSM, key ID on mhsm-spiffe-1df7fd](keyless-tls-appgw-listener-certificates.png)
 
 *Result: the listener's certificate has Type Managed HSM and points at the HSM key.*
 
