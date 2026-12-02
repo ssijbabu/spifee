@@ -97,6 +97,13 @@ spire-oidc pod :8080
 - **Stable issuer.** The issuer uses your domain, so moving the gateway or the cluster only means updating the CNAME. Entra and SPIRE are unaffected.
 - **Hub-ready.** The gateway lives in its own peered VNet, so it can move to your organization's hub without changing the cluster.
 
+> [!NOTE]
+> This setup terminates TLS at Application Gateway, and `spire-oidc` serves plain HTTP inside the cluster. If the `spire-oidc` pod must terminate TLS itself (for example, end-to-end encryption all the way to the pod), the code has to be updated:
+> - **`spire-oidc`** ([k8s/spire/30-oidc-discovery.yaml](k8s/spire/30-oidc-discovery.yaml)): replace `insecure_addr` with `serving_cert_source "cert_file"` on port 443 (or 8443), and give the pod the certificate. For example, the Key Vault CSI driver can mount it, reading the vault as its own identity through AKS workload identity federation, as in commit `c8ccf31`.
+> - **Key Vault access** ([04-certificate.sh](04-certificate.sh)): add that identity, with its federated credential and `Key Vault Secrets User`, alongside `id-appgw-spiffe`.
+> - **Application Gateway** ([05-appgw.sh](05-appgw.sh)): set the backend settings and health probe to HTTPS on the pod's port, with host name `abc.axy.com`. The certificate comes from a public CA, so the gateway trusts it without uploading a root certificate.
+> - **Service** `spire-oidc`: change the port from 8080 to the HTTPS port.
+
 ### In a private network
 
 This setup already keeps the cluster without an inbound public IP; the gateway is the only public piece. If your organization runs a central hub Application Gateway (or Azure Front Door Premium), publish the same two paths there instead of `agw-spiffe`. If no inbound path into Azure is allowed at all, SPIRE's `azure_blob` BundlePublisher can write the keys to a read-only public Blob container, and the issuer becomes the container's URL.
