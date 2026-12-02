@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # TLS certificate for the SPIRE OIDC discovery endpoint (https://$OIDC_FQDN), kept in Azure Key Vault.
+# Application Gateway (05-appgw.sh) ends HTTPS with it; nothing in the cluster holds the certificate.
 #
 #   - Key Vault $KV (RBAC authorization)
-#   - AKS Key Vault provider add-on (Secrets Store CSI driver) with auto-rotation every 2 minutes
-#   - $OIDC_UAMI: the identity the CSI driver uses to read the certificate. It logs in through AKS
-#     workload identity federation (issuer = AKS OIDC issuer, subject = spire:spire-oidc), so no
-#     secret is involved. Role: Key Vault Secrets User on the vault.
+#   - $APPGW_UAMI: the managed identity Application Gateway uses to read the certificate.
+#     Role: Key Vault Secrets User on the vault (Application Gateway loads the certificate as a secret,
+#     so its key must be exportable).
 #   - the certificate $KV_CERT_NAME, from one of:
 #       CERT_PFX=/path/cert.pfx (or .pem with key)  import an existing certificate
 #                                                   (CERT_PFX_PASSWORD only if the file is encrypted)
@@ -28,25 +28,11 @@ if ! az keyvault show -n "$KV" -o none 2>/dev/null; then
 fi
 KV_ID=$(az keyvault show -n "$KV" --query id -o tsv)
 
-# ---- AKS Key Vault provider add-on (CSI driver) with rotation --------------------------------------
-if [ "$(az aks show -g "$RG" -n "$AKS" --query 'addonProfiles.azureKeyvaultSecretsProvider.enabled' -o tsv)" != "true" ]; then
-  az aks enable-addons -g "$RG" -n "$AKS" --addons azure-keyvault-secrets-provider \
-    --enable-secret-rotation --rotation-poll-interval 2m -o none
-fi
-
-# ---- identity used by the CSI driver for spire-oidc ------------------------------------------------
-az identity show -g "$RG" -n "$OIDC_UAMI" -o none 2>/dev/null || \
-  az identity create -g "$RG" -n "$OIDC_UAMI" -l "$LOCATION" -o none
-OIDC_UAMI_PID=$(az identity show -g "$RG" -n "$OIDC_UAMI" --query principalId -o tsv)
-
-AKS_OIDC_ISSUER=$(az aks show -g "$RG" -n "$AKS" --query oidcIssuerProfile.issuerUrl -o tsv)
-az identity federated-credential create -g "$RG" --identity-name "$OIDC_UAMI" -n spire-oidc-aks \
-  --issuer "$AKS_OIDC_ISSUER" \
-  --subject system:serviceaccount:spire:spire-oidc \
-  --audiences api://AzureADTokenExchange -o none
-
-# The private key is read as a Key Vault secret -> Key Vault Secrets User (read-only).
-az role assignment create --assignee-object-id "$OIDC_UAMI_PID" --assignee-principal-type ServicePrincipal \
+# ---- identity Application Gateway uses to read the certificate --------------------------------------
+az identity show -g "$RG" -n "$APPGW_UAMI" -o none 2>/dev/null || \
+  az identity create -g "$RG" -n "$APPGW_UAMI" -l "$LOCATION" -o none
+APPGW_UAMI_PID=$(az identity show -g "$RG" -n "$APPGW_UAMI" --query principalId -o tsv)
+az role assignment create --assignee-object-id "$APPGW_UAMI_PID" --assignee-principal-type ServicePrincipal \
   --role "Key Vault Secrets User" --scope "$KV_ID" -o none
 # You (the operator) import or create the certificate.
 az role assignment create --assignee-object-id "$ME_OID" --assignee-principal-type User \
@@ -115,13 +101,4 @@ case ",$SANS," in
 esac
 if [ "$SUBJECT" = "$ISSUER" ]; then
   echo "WARNING: self-signed certificate. Entra will reject it; the token exchange will fail." >&2
-fi
-
-# ---- DNS ----------------------------------------------------------------------------------------
-TARGET=$(dig +short CNAME "$OIDC_FQDN" | sed 's/\.$//')
-if [ "$TARGET" = "$OIDC_LB_FQDN" ]; then
-  echo "DNS: ${OIDC_FQDN} -> CNAME ${OIDC_LB_FQDN} (ok)"
-else
-  echo "DNS: create this record with your DNS provider:"
-  echo "     ${OIDC_FQDN}.  CNAME  ${OIDC_LB_FQDN}."
 fi

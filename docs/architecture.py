@@ -106,8 +106,11 @@ t(822, 380, "Namespace demo-spiffe", size=12.5, weight="600")
 region(810, 550, 230, 315, "#fffdf3", "#9a6700", dash="4 3", rx=10, sw=1.2)
 t(822, 856, "Node host (every node)", size=11, weight="600", color="#9a6700")
 
-region(300, 900, 760, 262, "#ffffff", "#8c959f", dash="6 4")
-t(1048, 918, "Node resource group MC_spiffe-rg_spiffe-aks_centralus (AKS-managed)", size=11, weight="600", color="#57606a", anchor="end")
+region(300, 900, 500, 262, "#ffffff", "#8c959f", dash="6 4")
+t(788, 918, "Node resource group MC_spiffe-rg_spiffe-aks_centralus", size=11, weight="600", color="#57606a", anchor="end")
+region(820, 900, 240, 262, "#f6fbf7", "#1a7f37", dash="6 4")
+t(832, 918, "vnet-appgw 10.240.0.0/24", size=11, weight="600", color="#1a7f37")
+t(832, 932, "peered with aks-vnet", size=10, color="#57606a")
 
 region(1110, 462, 265, 150, "#ffffff", "#8c959f", dash="4 3", rx=10, sw=1)
 t(1120, 478, "User-assigned managed identities", size=11, weight="600", color="#57606a")
@@ -144,8 +147,8 @@ node("k8s/cm.svg", 370, 410, "ConfigMap", ["spire-bundle"])
 node("k8s/sts.svg", 490, 410, "spire-server-0", ["StatefulSet", "RSA CA · 24 h", "PVC spire-data"])
 node("k8s/svc.svg", 650, 410, "Service", ["spire-server :8081"])
 node("k8s/ds.svg", 490, 600, "spire-agent", ["DaemonSet · k8s_psat"])
-node("k8s/deploy.svg", 650, 600, "spire-oidc", ["OIDC discovery provider", "Key Vault cert · set_key_use"])
-node("k8s/svc.svg", 490, 770, "Service", ["spire-oidc", "LoadBalancer :443"])
+node("k8s/deploy.svg", 650, 600, "spire-oidc", ["OIDC discovery provider", "HTTP :8080 · set_key_use"])
+node("k8s/svc.svg", 490, 770, "Service", ["spire-oidc", "internal LB :8080"])
 
 # ------------------------------------------------------------------ demo namespace + node host
 node("k8s/deploy.svg", 925, 420, "spiffe-pg-demo", ["SA demo-sa · Go app"])
@@ -153,13 +156,13 @@ node("k8s/vol.svg", 925, 680, "agent.sock", ["hostPath /run/spire/sockets"])
 node("k8s/kubelet.svg", 925, 790, "kubelet", [":10250"], 40)
 
 # ------------------------------------------------------------------ node resource group
-node("azure/load-balancer.svg", 380, 960, "Load Balancer", ["Standard"], 44)
-node("azure/public-ip.svg", 540, 960, "Public IP (inbound)", ["172.134.114.12", "spiffe-oidc-1df7fd.centralus…", "← CNAME abc.axy.com"], 44)
-node("azure/public-ip.svg", 700, 960, "Public IP (egress)", ["172.170.149.93", "SNAT for all pods"], 44)
-node("azure/vmss.svg", 860, 960, "VM scale set", ["2× Standard_D2s_v4"], 44)
-node("azure/disks.svg", 990, 960, "Managed disks", ["PVC spire-data (1 GiB)"], 44)
-node("azure/vnet.svg", 380, 1060, "aks-vnet", ["10.224.0.0/16 · pods 10.244/16"], 44)
-node("azure/managed-identity.svg", 990, 1060, "Kubelet identity", ["AcrPull"], 44)
+node("azure/load-balancer.svg", 370, 960, "Load Balancer", ["internal 10.224.255.200", "+ outbound SNAT"], 44)
+node("azure/public-ip.svg", 530, 960, "Public IP (egress)", ["172.170.149.93", "SNAT for all pods"], 44)
+node("azure/vmss.svg", 690, 960, "VM scale set", ["2× Standard_D2s_v4"], 44)
+node("azure/vnet.svg", 370, 1070, "aks-vnet", ["10.224.0.0/16", "pods 10.244/16"], 44)
+node("azure/disks.svg", 530, 1070, "Managed disks", ["PVC spire-data (1 GiB)"], 44)
+node("azure/managed-identity.svg", 690, 1070, "Kubelet identity", ["AcrPull"], 44)
+node("azure/app-gateway.svg", 940, 980, "Application Gateway", ["Standard_v2 · TLS offload", "public IP spiffe-agw-1df7fd…", "← CNAME abc.axy.com", "only the 2 OIDC paths"], 48)
 
 # ------------------------------------------------------------------ right column (resource group)
 node("azure/postgresql.svg", 1240, 215, "Azure Database for PostgreSQL",
@@ -174,18 +177,18 @@ node("azure/managed-identity.svg", 1175, 515, "id-spiffe-workload",
 node("azure/managed-identity.svg", 1305, 515, "id-spire-server",
      ["issuer: AKS OIDC", "sub: SA spire-server"], 40)
 node("azure/key-vault.svg", 1175, 690, "Key Vault", ["kv-spiffe-1df7fd", "cert spire-oidc-tls"], 44)
-node("azure/managed-identity.svg", 1305, 690, "id-spire-oidc", ["Key Vault Secrets User", "issuer: AKS OIDC"], 40)
+node("azure/managed-identity.svg", 1305, 690, "id-appgw-spiffe", ["Key Vault Secrets User", "attached to App Gateway"], 40)
 node("azure/acr.svg", 1240, 850, "Container Registry", ["spiffeacr1df7fd · admin off", "spiffe-pg-demo:v1"], 48)
 
 # ------------------------------------------------------------------ external, left
-node("azure/dns.svg", 135, 300, "Public DNS (axy.com)", ["abc.axy.com CNAME", "spiffe-oidc-1df7fd.centralus.", "cloudapp.azure.com"], 48)
+node("azure/dns.svg", 135, 300, "Public DNS (axy.com)", ["abc.axy.com CNAME", "spiffe-agw-1df7fd.centralus.", "cloudapp.azure.com"], 48)
 node("azure/acr.svg", 135, 540, "ghcr.io · cgr.dev", ["public SPIRE images"], 44)
 node("azure/user.svg", 135, 820, "Operator", ["az · kubectl · docker", "(setup only)"], 44)
 
 # ------------------------------------------------------------------ edges (order = draw order; later ones bridge)
 edge("M1520,108 V100 H880 V236", "v")                                   # C
-edge("M1440,505 H1400 V1142 H560 V1046", "v")                           # 3
-edge("M111,300 H60 V1158 H530 V1046", "g")                                  # DNS CNAME -> inbound IP
+edge("M1440,505 H1400 V968 H966", "v")                                   # 3 Entra -> App Gateway
+edge("M111,300 H60 V1150 H940 V1086", "g")                                  # DNS CNAME -> App Gateway
 edge("M514,408 H560 V258 H618", "p")                                    # TokenReview
 edge("M947,410 H1074 V155 H1420 V262 H1438", "w", both=True)            # 2
 edge("M514,392 H530 V332 H1066 V140 H1430 V222 H1438", "s", both=True)  # B
@@ -197,14 +200,14 @@ edge("M626,428 H516", "p")                                              # Servic
 edge("M466,404 H394", "p")                                              # notifier -> ConfigMap
 edge("M466,424 H425 V590 H466", "p", both=True)                         # node attestation + SVID sync
 edge("M370,480 V612 H466", "p")                                         # ConfigMap -> agent (trust bundle)
-edge("M540,936 V770 H514", "v")                                         # inbound :443 -> Service spire-oidc
+edge("M916,980 H810 V890 H540 V770 H514", "v")                           # App Gateway -> internal LB -> Service
 edge("M512,760 H740 V600 H674", "v")                                    # Service -> spire-oidc pod
 edge("M650,578 V560 H860 V668 H901", "p")                                    # spire-oidc reads JWKS via socket
 edge("M514,606 H560 V692 H901", "p")                                    # agent serves socket
 edge("M514,618 H572 V800 H903", "p")                                    # agent -> kubelet (attest pods)
 edge("M1214,850 H1050 V438 H949", "g")                              # image pull
-edge("M1151,690 H1044 V588 H674", "g")                              # Key Vault -> CSI driver -> spire-oidc
-edge("M1014,1060 H1360 V850 H1266", "g")                                # kubelet identity -> ACR
+edge("M1151,700 H1080 V992 H966", "g")                               # Key Vault -> App Gateway (certificate)
+edge("M714,1070 H805 V1120 H1360 V850 H1266", "g")                      # kubelet identity -> ACR
 edge("M163,540 H298", "g")                                              # public images
 edge("M163,820 H278", "g")                                              # operator
 
@@ -216,13 +219,13 @@ t(431, 540, "attest · :8081", size=10, color=C["p"], halo=True)
 t(662, 552, "JWKS via Workload API", size=10, color=C["p"], halo=True)
 t(700, 686, "Workload API", size=10, color=C["p"], halo=True)
 t(588, 796, "workload attestation", size=10, color=C["p"], halo=True)
-t(546, 862, "inbound :443", size=10, color=C["v"], halo=True)
-t(1060, 844, "image pull (kubelet identity)", size=10, color=C["g"], halo=True)
-t(684, 582, "TLS cert (CSI)", size=10, color=C["g"], halo=True)
+t(546, 848, "HTTP :8080 from App Gateway", size=10, color=C["v"], halo=True)
+t(1090, 844, "image pull (kubelet identity)", size=10, color=C["g"], halo=True)
+t(1086, 800, "TLS cert (id-appgw-spiffe)", size=10, color=C["g"], halo=True)
 t(170, 532, "SPIRE images", size=10, color=C["g"], halo=True)
-t(1170, 1136, "3  Entra fetches https://abc.axy.com/.well-known/openid-configuration + /keys",
+t(1395, 962, "3  Entra → https://abc.axy.com/… (HTTPS)",
   size=10.5, color=C["v"], halo=True, anchor="end")
-t(80, 1153, "abc.axy.com resolves to the load balancer's public IP", size=10.5, color=C["g"], halo=True)
+t(80, 1145, "abc.axy.com resolves to the Application Gateway public IP", size=10.5, color=C["g"], halo=True)
 
 # ------------------------------------------------------------------ badges
 badge(925, 600, "1", "w")
@@ -266,14 +269,14 @@ leg("s", "SPIRE server → Postgres (via AKS)", [
     ("D", "connects to database spire"),
 ])
 leg("v", "Entra verifies the signature", [
-    ("3", "SPIRE discovery doc + /keys at abc.axy.com"),
+    ("3", "SPIRE discovery doc + /keys via App Gateway"),
     ("C", "AKS issuer discovery doc + JWKS"),
 ])
 leg("p", "SPIRE internals", [
     ("", "node attestation, SVID sync, TokenReview,\ntrust bundle, workload attestation, Workload API"),
 ])
 leg("g", "Images, certificate, operations", [
-    ("", "image pulls, ACR push, Key Vault TLS cert (CSI),\nDNS CNAME abc.axy.com → load balancer"),
+    ("", "image pulls, ACR push, Key Vault cert → App Gateway,\nDNS CNAME abc.axy.com → App Gateway"),
 ])
 
 t(32, 1180, "Icons: Microsoft Azure Architecture Icons · Kubernetes icons set (CC BY 4.0)",

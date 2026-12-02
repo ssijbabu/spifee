@@ -4,30 +4,6 @@ metadata:
   name: spire-oidc
   namespace: spire
 ---
-# TLS certificate for ${OIDC_FQDN} from Azure Key Vault, mounted by the AKS Key Vault provider
-# (Secrets Store CSI driver). The driver logs in as ${OIDC_UAMI} through AKS workload identity
-# federation (subject system:serviceaccount:spire:spire-oidc); no secret is stored anywhere.
-# objectType "secret" returns the private key followed by the full certificate chain, as PEM.
-# With rotation enabled, a renewed certificate in Key Vault reaches the pod within ~2 minutes.
-apiVersion: secrets-store.csi.x-k8s.io/v1
-kind: SecretProviderClass
-metadata:
-  name: spire-oidc-tls
-  namespace: spire
-spec:
-  provider: azure
-  parameters:
-    usePodIdentity: "false"
-    clientID: "${OIDC_UAMI_CLIENT_ID}"
-    keyvaultName: "${KV}"
-    tenantId: "${TENANT_ID}"
-    objects: |
-      array:
-        - |
-          objectName: ${KV_CERT_NAME}
-          objectType: secret
-          objectAlias: tls.pem
----
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -38,15 +14,14 @@ data:
     log_level = "INFO"
     domains   = ["${OIDC_FQDN}"]
 
-    # Publicly trusted TLS certificate from Azure Key Vault, mounted by the CSI driver.
-    # tls.pem holds the private key and the chain; Go's LoadX509KeyPair takes what it needs
-    # from each path. The provider re-reads the files when they change (checked every minute).
-    serving_cert_source "cert_file" {
-      cert_file_path     = "/run/spire/oidc/tls/tls.pem"
-      key_file_path      = "/run/spire/oidc/tls/tls.pem"
-      file_sync_interval = "1m"
-      addr               = ":443"
-    }
+    # Plain HTTP inside the cluster. Application Gateway ends HTTPS for ${OIDC_FQDN} with the
+    # Key Vault certificate and forwards here through the internal load balancer.
+    insecure_addr = ":8080"
+
+    # Advertise the public HTTPS URLs, not the internal HTTP address the request arrived on.
+    # Must equal the SPIRE server's jwt_issuer and the federated credential's issuer.
+    jwt_issuer = "${OIDC_ISSUER}"
+    jwks_uri   = "${OIDC_ISSUER}/keys"
 
     # Reads the JWT signing keys from the local SPIRE agent (the doc's approach).
     workload_api {
@@ -82,27 +57,20 @@ spec:
       securityContext:
         runAsUser: 1000
         runAsGroup: 1000
-        fsGroup: 1000
-        # allow the non-root process to bind :443
-        sysctls:
-          - name: net.ipv4.ip_unprivileged_port_start
-            value: "0"
+        runAsNonRoot: true
       containers:
         - name: spire-oidc
           image: ghcr.io/spiffe/oidc-discovery-provider:${SPIRE_VERSION}
           args: ["-config", "/run/spire/oidc/config/oidc-discovery-provider.conf"]
           ports:
-            - name: https
-              containerPort: 443
+            - name: http
+              containerPort: 8080
           volumeMounts:
             - name: spire-agent-socket
               mountPath: /run/spire/sockets
               readOnly: true
             - name: oidc-config
               mountPath: /run/spire/oidc/config
-              readOnly: true
-            - name: tls
-              mountPath: /run/spire/oidc/tls
               readOnly: true
       volumes:
         - name: spire-agent-socket
@@ -112,12 +80,6 @@ spec:
         - name: oidc-config
           configMap:
             name: oidc-discovery-provider
-        - name: tls
-          csi:
-            driver: secrets-store.csi.k8s.io
-            readOnly: true
-            volumeAttributes:
-              secretProviderClass: spire-oidc-tls
 ---
 apiVersion: v1
 kind: Service
@@ -125,14 +87,15 @@ metadata:
   name: spire-oidc
   namespace: spire
   annotations:
-    # Gives the LB public IP the name ${OIDC_LB_FQDN};
-    # ${OIDC_FQDN} is a CNAME to it, so the IP can change without touching your DNS.
-    service.beta.kubernetes.io/azure-dns-label-name: "${OIDC_DNS_LABEL}"
+    # Internal load balancer (no public IP) at a fixed private IP in the AKS node subnet.
+    # Application Gateway reaches it over VNet peering.
+    service.beta.kubernetes.io/azure-load-balancer-internal: "true"
+    service.beta.kubernetes.io/azure-load-balancer-ipv4: "${OIDC_ILB_IP}"
 spec:
   type: LoadBalancer
   selector:
     app: spire-oidc
   ports:
-    - name: https
-      port: 443
-      targetPort: https
+    - name: http
+      port: 8080
+      targetPort: http
