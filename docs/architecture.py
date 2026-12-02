@@ -81,7 +81,7 @@ for k, col in C.items():
 out.append("</defs>")
 region(0, 0, W, H, "#ffffff", "#ffffff", rx=0)
 t(32, 42, "SPIFFE/SPIRE on AKS → Azure Database for PostgreSQL", size=22, weight="700")
-t(32, 66, "Microsoft Entra workload identity federation only · no passwords, client secrets or long-lived certificates",
+t(32, 66, "Microsoft Entra workload identity federation only · no passwords or client secrets · keyless TLS (key in Managed HSM)",
   size=13, color="#57606a")
 region(16, 84, 1768, 1104, "#ffffff", "#1f2328", rx=18, sw=2)
 
@@ -162,7 +162,7 @@ node("azure/vmss.svg", 690, 960, "VM scale set", ["2× Standard_D2s_v4"], 44)
 node("azure/vnet.svg", 370, 1070, "aks-vnet", ["10.224.0.0/16", "pods 10.244/16"], 44)
 node("azure/disks.svg", 530, 1070, "Managed disks", ["PVC spire-data (1 GiB)"], 44)
 node("azure/managed-identity.svg", 690, 1070, "Kubelet identity", ["AcrPull"], 44)
-node("azure/app-gateway.svg", 940, 980, "Application Gateway", ["Standard_v2 · TLS offload", "public IP spiffe-agw-1df7fd…", "← CNAME abc.axy.com", "only the 2 OIDC paths"], 48)
+node("azure/app-gateway.svg", 940, 980, "Application Gateway", ["Standard_v2 · keyless TLS", "public IP spiffe-agw-1df7fd…", "← CNAME abc.axy.com", "only the 2 OIDC paths"], 48)
 
 # ------------------------------------------------------------------ right column (resource group)
 node("azure/postgresql.svg", 1240, 215, "Azure Database for PostgreSQL",
@@ -176,8 +176,8 @@ node("azure/managed-identity.svg", 1175, 515, "id-spiffe-workload",
      ["issuer: abc.axy.com", "sub: workload SPIFFE ID"], 40)
 node("azure/managed-identity.svg", 1305, 515, "id-spire-server",
      ["issuer: AKS OIDC", "sub: SA spire-server"], 40)
-node("azure/key-vault.svg", 1175, 690, "Key Vault", ["kv-spiffe-1df7fd", "cert spire-oidc-tls"], 44)
-node("azure/managed-identity.svg", 1305, 690, "id-appgw-spiffe", ["Key Vault Secrets User", "attached to App Gateway"], 40)
+node("azure/key-vault.svg", 1175, 690, "Managed HSM", ["mhsm-spiffe-1df7fd", "TLS key, non-exportable"], 44)
+node("azure/managed-identity.svg", 1305, 690, "id-appgw-spiffe", ["HSM Crypto User", "on that one key"], 40)
 node("azure/acr.svg", 1240, 850, "Container Registry", ["spiffeacr1df7fd · admin off", "spiffe-pg-demo:v1"], 48)
 
 # ------------------------------------------------------------------ external, left
@@ -206,7 +206,7 @@ edge("M650,578 V560 H860 V668 H901", "p")                                    # s
 edge("M514,606 H560 V692 H901", "p")                                    # agent serves socket
 edge("M514,618 H572 V800 H903", "p")                                    # agent -> kubelet (attest pods)
 edge("M1214,850 H1050 V438 H949", "g")                              # image pull
-edge("M1151,700 H1080 V992 H966", "g")                               # Key Vault -> App Gateway (certificate)
+edge("M966,992 H1080 V700 H1151", "g")                               # App Gateway -> Managed HSM: sign each handshake
 edge("M714,1070 H805 V1120 H1360 V850 H1266", "g")                      # kubelet identity -> ACR
 edge("M163,540 H298", "g")                                              # public images
 edge("M163,820 H278", "g")                                              # operator
@@ -221,7 +221,7 @@ t(700, 686, "Workload API", size=10, color=C["p"], halo=True)
 t(588, 796, "workload attestation", size=10, color=C["p"], halo=True)
 t(546, 848, "HTTP :8080 from App Gateway", size=10, color=C["v"], halo=True)
 t(1090, 844, "image pull (kubelet identity)", size=10, color=C["g"], halo=True)
-t(1086, 800, "TLS cert (id-appgw-spiffe)", size=10, color=C["g"], halo=True)
+t(1086, 800, "signs TLS handshakes", size=10, color=C["g"], halo=True)
 t(170, 532, "SPIRE images", size=10, color=C["g"], halo=True)
 t(1395, 962, "3  Entra → https://abc.axy.com/… (HTTPS)",
   size=10.5, color=C["v"], halo=True, anchor="end")
@@ -276,7 +276,7 @@ leg("p", "SPIRE internals", [
     ("", "node attestation, SVID sync, TokenReview,\ntrust bundle, workload attestation, Workload API"),
 ])
 leg("g", "Images, certificate, operations", [
-    ("", "image pulls, ACR push, Key Vault cert → App Gateway,\nDNS CNAME abc.axy.com → App Gateway"),
+    ("", "image pulls, ACR push, Managed HSM signs each\nTLS handshake, DNS CNAME abc.axy.com → App Gateway"),
 ])
 
 t(32, 1180, "Icons: Microsoft Azure Architecture Icons · Kubernetes icons set (CC BY 4.0)",

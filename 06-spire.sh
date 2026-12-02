@@ -14,7 +14,12 @@ VARS='${TRUST_DOMAIN} ${CLUSTER_NAME} ${OIDC_ISSUER} ${OIDC_FQDN} ${OIDC_ILB_IP}
 render() { envsubst "$VARS" < "$1"; }
 srv() { kubectl exec -n spire spire-server-0 -c spire-server -- /opt/spire/bin/spire-server "$@"; }
 
+# Pods don't restart when only a ConfigMap changes; restart them when their config did.
+cm() { kubectl get configmap -n spire "$1" -o jsonpath='{.data}' 2>/dev/null || true; }
+
+BEFORE=$(cm spire-server)
 render k8s/spire/10-server.yaml | kubectl apply -f -
+[ -n "$BEFORE" ] && [ "$BEFORE" != "$(cm spire-server)" ] && kubectl rollout restart -n spire statefulset/spire-server
 kubectl rollout status -n spire statefulset/spire-server --timeout=300s
 
 render k8s/spire/20-agent.yaml | kubectl apply -f -
@@ -35,6 +40,8 @@ srv entry create \
   -parentID "spiffe://${TRUST_DOMAIN}/ns/spire/sa/spire-agent" \
   -selector k8s:ns:spire -selector k8s:sa:spire-oidc
 
+BEFORE=$(cm oidc-discovery-provider)
 render k8s/spire/30-oidc-discovery.yaml | kubectl apply -f -
+[ -n "$BEFORE" ] && [ "$BEFORE" != "$(cm oidc-discovery-provider)" ] && kubectl rollout restart -n spire deployment/spire-oidc
 kubectl rollout status -n spire deployment/spire-oidc --timeout=300s
 kubectl get pods,svc -n spire -o wide

@@ -1,104 +1,102 @@
 #!/usr/bin/env bash
-# TLS certificate for the SPIRE OIDC discovery endpoint (https://$OIDC_FQDN), kept in Azure Key Vault.
-# Application Gateway (05-appgw.sh) ends HTTPS with it; nothing in the cluster holds the certificate.
+# Keyless TLS key and certificate for the SPIRE OIDC discovery endpoint (https://$OIDC_FQDN).
+# The private key is created inside Azure Key Vault Managed HSM, is non-exportable, and never leaves it:
+# Application Gateway asks the HSM to sign each TLS handshake (05-appgw.sh).
 #
-#   - Key Vault $KV (RBAC authorization)
-#   - $APPGW_UAMI: the managed identity Application Gateway uses to read the certificate.
-#     Role: Key Vault Secrets User on the vault (Application Gateway loads the certificate as a secret,
-#     so its key must be exportable).
-#   - the certificate $KV_CERT_NAME, from one of:
-#       CERT_PFX=/path/cert.pfx (or .pem with key)  import an existing certificate
-#                                                   (CERT_PFX_PASSWORD only if the file is encrypted)
-#       KV_CERT_ISSUER=<issuer>                     Key Vault issues and auto-renews it through a CA
-#                                                   issuer already configured in the vault
-#                                                   (az keyvault certificate issuer create ...)
-#       neither                                     use the certificate already in the vault
+#   1. Managed HSM $MHSM. A new HSM must be activated by downloading its security domain, wrapped with
+#      three RSA public keys you control (any two can recover the HSM):
+#        SD_CERTS="sd0.cer sd1.cer sd2.cer" SD_OUT=/secure/place/sd.json ./04-certificate.sh
+#      Keep SD_OUT and the three private keys outside this repo, apart and offline.
+#   2. You (the operator): Managed HSM Crypto User on /keys. Key $MHSM_KEY: RSA-HSM 2048, sign/verify only.
+#   3. $APPGW_UAMI: Managed HSM Crypto User on /keys/$MHSM_KEY only.
+#   4. A CSR for $OIDC_FQDN signed in the HSM (tools/hsm-csr) → $CERT_DIR/$OIDC_FQDN.csr
+#      → have a public CA issue a certificate for it, then run again with:
+#        CERT_CHAIN=/path/chain.pem ./04-certificate.sh
+#   5. The chain is checked (host name, public CA, public key = the HSM key) and saved as
+#      $CERT_DIR/$OIDC_FQDN.pem for 05-appgw.sh. It holds no private key.
 #
-# Entra fetches https://$OIDC_FQDN/.well-known/openid-configuration and only trusts certificates from
-# a public CA, so a self-signed or private-CA certificate makes the token exchange fail.
-# Re-running is safe.
+# Managed HSM costs about USD 3.20/hour (centralus) from creation until deletion. Re-running is safe.
 set -euo pipefail
 cd "$(dirname "$0")"; source env.sh
 
 ME_OID=$(az ad signed-in-user show --query id -o tsv)
+mkdir -p "$CERT_DIR"
+CSR="$CERT_DIR/$OIDC_FQDN.csr"
+CHAIN_OUT="$CERT_DIR/$OIDC_FQDN.pem"
+KEY_URI="https://${MHSM}.managedhsm.azure.net/keys/${MHSM_KEY}"
+pubkey_fp() { openssl "$1" -in "$2" -noout -pubkey | openssl pkey -pubin -outform DER 2>/dev/null | shasum -a 256 | cut -d' ' -f1; }
 
-# ---- Key Vault ---------------------------------------------------------------------------------
-if ! az keyvault show -n "$KV" -o none 2>/dev/null; then
-  az keyvault create -g "$RG" -n "$KV" -l "$LOCATION" --enable-rbac-authorization true -o none
+# ---- 1. Managed HSM ---------------------------------------------------------------------------
+if ! az keyvault show --hsm-name "$MHSM" -o none 2>/dev/null; then
+  echo "Creating Managed HSM $MHSM (takes about 20 minutes)..."
+  az keyvault create --hsm-name "$MHSM" -g "$RG" -l "$LOCATION" --sku Standard_B1 \
+    --administrators "$ME_OID" --retention-days 7 -o none
 fi
-KV_ID=$(az keyvault show -n "$KV" --query id -o tsv)
-
-# ---- identity Application Gateway uses to read the certificate --------------------------------------
-az identity show -g "$RG" -n "$APPGW_UAMI" -o none 2>/dev/null || \
-  az identity create -g "$RG" -n "$APPGW_UAMI" -l "$LOCATION" -o none
-APPGW_UAMI_PID=$(az identity show -g "$RG" -n "$APPGW_UAMI" --query principalId -o tsv)
-az role assignment create --assignee-object-id "$APPGW_UAMI_PID" --assignee-principal-type ServicePrincipal \
-  --role "Key Vault Secrets User" --scope "$KV_ID" -o none
-# You (the operator) import or create the certificate.
-az role assignment create --assignee-object-id "$ME_OID" --assignee-principal-type User \
-  --role "Key Vault Certificates Officer" --scope "$KV_ID" -o none
-
-# Role assignments take a moment to apply to the data plane.
-for i in $(seq 1 30); do
-  az keyvault certificate list --vault-name "$KV" -o none 2>/dev/null && break
-  sleep 10
-done
-
-# ---- the certificate ----------------------------------------------------------------------------
-if [ -n "${CERT_PFX:-}" ]; then
-  az keyvault certificate import --vault-name "$KV" -n "$KV_CERT_NAME" -f "$CERT_PFX" \
-    ${CERT_PFX_PASSWORD:+--password "$CERT_PFX_PASSWORD"} -o none
-elif ! az keyvault certificate show --vault-name "$KV" -n "$KV_CERT_NAME" -o none 2>/dev/null; then
-  if [ -z "${KV_CERT_ISSUER:-}" ]; then
+ACT=$(az keyvault show --hsm-name "$MHSM" --query properties.securityDomainProperties.activationStatus -o tsv)
+if [ "$ACT" != "Active" ]; then
+  if [ -z "${SD_CERTS:-}" ] || [ -z "${SD_OUT:-}" ]; then
     cat >&2 <<EOM
-No certificate "$KV_CERT_NAME" in Key Vault "$KV" yet. Provide one of:
-  CERT_PFX=/path/to/$OIDC_FQDN.pfx ./04-certificate.sh        # import an existing public certificate
-  KV_CERT_ISSUER=<issuer-name> ./04-certificate.sh            # Key Vault issues it via a CA issuer
+Managed HSM $MHSM is not activated. Create three RSA key pairs somewhere safe, then run:
+  SD_CERTS="sd0.cer sd1.cer sd2.cer" SD_OUT=/secure/place/$MHSM-security-domain.json ./04-certificate.sh
+(for i in 0 1 2; do openssl req -newkey rsa:2048 -nodes -keyout sd\$i.key -x509 -days 3650 -out sd\$i.cer -subj /CN=mhsm-sd-\$i; done)
 EOM
     exit 1
   fi
-  POLICY=$(mktemp)
-  trap 'rm -f "$POLICY"' EXIT
-  cat > "$POLICY" <<EOP
-{
-  "issuerParameters": { "name": "${KV_CERT_ISSUER}" },
-  "keyProperties": { "exportable": true, "keyType": "RSA", "keySize": 2048, "reuseKey": false },
-  "secretProperties": { "contentType": "application/x-pkcs12" },
-  "x509CertificateProperties": {
-    "subject": "CN=${OIDC_FQDN}",
-    "subjectAlternativeNames": { "dnsNames": ["${OIDC_FQDN}"] },
-    "keyUsage": ["digitalSignature", "keyEncipherment"],
-    "ekus": ["1.3.6.1.5.5.7.3.1"],
-    "validityInMonths": 6
-  },
-  "lifetimeActions": [ { "trigger": { "lifetimePercentage": 70 }, "action": { "actionType": "AutoRenew" } } ]
-}
-EOP
-  az keyvault certificate create --vault-name "$KV" -n "$KV_CERT_NAME" --policy @"$POLICY" -o none
-  echo "Waiting for the CA to issue the certificate..."
-  for i in $(seq 1 60); do
-    st=$(az keyvault certificate pending show --vault-name "$KV" -n "$KV_CERT_NAME" --query status -o tsv 2>/dev/null || echo completed)
-    [ "$st" = "completed" ] && break
-    [ "$st" = "failed" ] && { az keyvault certificate pending show --vault-name "$KV" -n "$KV_CERT_NAME" -o json >&2; exit 1; }
-    sleep 20
+  # shellcheck disable=SC2086
+  az keyvault security-domain download --hsm-name "$MHSM" --sd-wrapping-keys $SD_CERTS --sd-quorum 2 \
+    --security-domain-file "$SD_OUT" -o none
+  for i in $(seq 1 40); do
+    ACT=$(az keyvault show --hsm-name "$MHSM" --query properties.securityDomainProperties.activationStatus -o tsv)
+    [ "$ACT" = "Active" ] && break; sleep 15
   done
+  [ "$ACT" = "Active" ] || { echo "HSM activation did not finish" >&2; exit 1; }
 fi
 
-# ---- verify: hostname and issuer ---------------------------------------------------------------
-CERT=$(mktemp -u)   # path only: download refuses to overwrite an existing file
-az keyvault certificate download --vault-name "$KV" -n "$KV_CERT_NAME" -f "$CERT" -e PEM
-SUBJECT=$(openssl x509 -in "$CERT" -noout -subject | sed 's/^subject= *//')
-ISSUER=$(openssl x509 -in "$CERT" -noout -issuer | sed 's/^issuer= *//')
-SANS=$(openssl x509 -in "$CERT" -noout -text | grep -A1 'Subject Alternative Name' | tail -1 | tr -d ' ')
-EXPIRES=$(openssl x509 -in "$CERT" -noout -enddate | cut -d= -f2)
-rm -f "$CERT"
-echo "certificate: subject=$SUBJECT"
-echo "             issuer=$ISSUER"
-echo "             SANs=$SANS  expires=$EXPIRES"
-case ",$SANS," in
-  *",DNS:${OIDC_FQDN},"*) ;;
-  *) echo "ERROR: certificate does not cover ${OIDC_FQDN}" >&2; exit 1 ;;
-esac
-if [ "$SUBJECT" = "$ISSUER" ]; then
-  echo "WARNING: self-signed certificate. Entra will reject it; the token exchange will fail." >&2
+# ---- 2. operator access + the key -------------------------------------------------------------
+role() {  # role <principal-id> <type> <scope>   (Managed HSM local RBAC, idempotent)
+  [ -n "$(az keyvault role assignment list --hsm-name "$MHSM" --scope "$3" --assignee-object-id "$1" \
+          --role "Managed HSM Crypto User" --query "[0].id" -o tsv 2>/dev/null)" ] && return 0
+  az keyvault role assignment create --hsm-name "$MHSM" --role "Managed HSM Crypto User" --scope "$3" \
+    --assignee-object-id "$1" --assignee-principal-type "$2" -o none
+}
+role "$ME_OID" User /keys
+
+if ! az keyvault key show --hsm-name "$MHSM" -n "$MHSM_KEY" -o none 2>/dev/null; then
+  for i in $(seq 1 20); do   # local RBAC takes a moment to apply
+    az keyvault key create --hsm-name "$MHSM" -n "$MHSM_KEY" --kty RSA-HSM --size 2048 --ops sign verify -o none 2>/dev/null && break
+    sleep 15
+  done
 fi
+EXPORTABLE=$(az keyvault key show --hsm-name "$MHSM" -n "$MHSM_KEY" --query attributes.exportable -o tsv)
+[ "$EXPORTABLE" = "false" ] || { echo "ERROR: key $MHSM_KEY is exportable" >&2; exit 1; }
+echo "key: $KEY_URI (RSA-HSM, non-exportable)"
+
+# ---- 3. Application Gateway's identity: sign with this one key -------------------------------------
+az identity show -g "$RG" -n "$APPGW_UAMI" -o none 2>/dev/null || \
+  az identity create -g "$RG" -n "$APPGW_UAMI" -l "$LOCATION" -o none
+role "$(az identity show -g "$RG" -n "$APPGW_UAMI" --query principalId -o tsv)" ServicePrincipal "/keys/$MHSM_KEY"
+
+# ---- 4. CSR signed in the HSM ------------------------------------------------------------------
+(cd tools/hsm-csr && go run . -key "$KEY_URI" -cn "$OIDC_FQDN" -out "../../$CSR")
+openssl req -in "$CSR" -noout -verify >/dev/null
+
+# ---- 5. the issued certificate ------------------------------------------------------------------
+if [ -z "${CERT_CHAIN:-}" ]; then
+  if [ -f "$CHAIN_OUT" ] && [ "$(pubkey_fp x509 "$CHAIN_OUT")" = "$(pubkey_fp req "$CSR")" ]; then
+    echo "certificate: $CHAIN_OUT already matches the HSM key"
+    exit 0
+  fi
+  echo "Next: have a public CA issue a certificate for $CSR (host $OIDC_FQDN), then run:"
+  echo "  CERT_CHAIN=/path/chain.pem ./04-certificate.sh"
+  exit 0
+fi
+SUBJECT=$(openssl x509 -in "$CERT_CHAIN" -noout -subject | sed 's/^subject= *//')
+ISSUER=$(openssl x509 -in "$CERT_CHAIN" -noout -issuer | sed 's/^issuer= *//')
+SANS=$(openssl x509 -in "$CERT_CHAIN" -noout -text | grep -A1 'Subject Alternative Name' | tail -1 | tr -d ' ')
+case ",$SANS," in *",DNS:${OIDC_FQDN},"*) ;; *) echo "ERROR: certificate does not cover ${OIDC_FQDN}" >&2; exit 1 ;; esac
+[ "$SUBJECT" != "$ISSUER" ] || { echo "ERROR: self-signed certificate; Entra would reject it" >&2; exit 1; }
+[ "$(pubkey_fp x509 "$CERT_CHAIN")" = "$(pubkey_fp req "$CSR")" ] || \
+  { echo "ERROR: certificate's public key is not the HSM key $MHSM_KEY" >&2; exit 1; }
+cp "$CERT_CHAIN" "$CHAIN_OUT"
+echo "certificate: $SUBJECT, issued by $ISSUER, expires $(openssl x509 -in "$CHAIN_OUT" -noout -enddate | cut -d= -f2)"
+echo "saved $CHAIN_OUT (public certificate chain) for 05-appgw.sh"
