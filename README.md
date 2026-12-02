@@ -11,7 +11,7 @@ No passwords, client secrets or long-lived certificates. Every credential is a s
 **Workload → Postgres (federation through SPIRE)**
 1. `spiffe-pg-demo` fetches a JWT-SVID from the node's SPIRE agent over the Workload API socket (`/run/spire/sockets/agent.sock`). Audience `api://AzureADTokenExchange`, RS256, 5-minute lifetime. The agent first identifies the pod by asking the kubelet for its namespace and service account.
 2. The app sends it to the Entra token endpoint as `client_assertion`, with `client_id` = `id-spiffe-workload` and scope `https://ossrdbms-aad.database.windows.net/.default`.
-3. Entra matches `iss`/`sub`/`aud` to the federated credential `AccessUsingSpiffe`. It then fetches `https://spiffe-oidc-1df7fd.centralus.cloudapp.azure.com/.well-known/openid-configuration` and `/keys`, through the Load Balancer's public IP to the `spire-oidc` pod, and verifies the signature.
+3. Entra matches `iss`/`sub`/`aud` to the federated credential `AccessUsingSpiffe`. It then fetches `https://abc.axy.com/.well-known/openid-configuration` and `/keys` (DNS: `abc.axy.com` is a CNAME to the Load Balancer's public IP name), reaching the `spire-oidc` pod, and verifies the signature.
 4. The app connects to database `appdb` over TLS on port 5432 as role `id-spiffe-workload`, with the Entra access token as the password.
 
 **SPIRE server → Postgres (federation through AKS workload identity)**
@@ -22,7 +22,8 @@ No passwords, client secrets or long-lived certificates. Every credential is a s
 
 **Supporting connections**
 - **SPIRE internals.** Agents prove their node with `k8s_psat`; the server checks the token through the Kubernetes TokenReview API. Agents and the server talk over mTLS on port 8081 through Service `spire-server`. The server publishes the X.509 trust bundle to ConfigMap `spire-bundle`, which the agents read. `spire-oidc` reads its keys through the agent's Workload API.
-- **Network.** All pod outbound traffic (to Entra, Postgres, Let's Encrypt and the registries) leaves through the Load Balancer's outbound IP `172.170.149.93`, the only address the Postgres firewall allows. Inbound HTTPS on port 443 goes to `spire-oidc` through public IP `172.134.114.12`. Let's Encrypt validates and renews its certificate over that same port.
+- **Network.** All pod outbound traffic (to Entra, Key Vault, Postgres and the registries) leaves through the Load Balancer's outbound IP `172.170.149.93`, the only address the Postgres firewall allows. Inbound HTTPS on port 443 goes to `spire-oidc` through public IP `172.134.114.12`; only Entra needs it.
+- **TLS certificate.** The certificate for `abc.axy.com` lives in Key Vault `kv-spiffe-1df7fd`. The AKS Key Vault provider (Secrets Store CSI driver) mounts it into `spire-oidc`, logging in as `id-spire-oidc` through AKS workload identity federation. When Key Vault renews the certificate, the driver updates the file within about 2 minutes and `spire-oidc` reloads it within a minute after that.
 - **Images.** SPIRE images come from `ghcr.io/spiffe`. The app image comes from ACR `spiffeacr1df7fd`, which the kubelet identity pulls from with the AcrPull role. The operator pushes to ACR after `az acr login`.
 
 To regenerate the diagram after a change: `python3 docs/architecture.py docs/architecture.svg`. The icons are embedded, so the SVG has no external dependencies. They come from [Microsoft Azure Architecture Icons](https://learn.microsoft.com/en-us/azure/architecture/icons/) (in [docs/icons/azure](docs/icons/azure)) and the [Kubernetes icons set](https://github.com/kubernetes/community/tree/master/icons), CC BY 4.0 (in [docs/icons/k8s](docs/icons/k8s)).
@@ -42,7 +43,7 @@ Components:
 
 - **SPIRE server** (StatefulSet): trust domain `spiffe.internal`, RSA-2048 CA and JWT keys (Entra requires RS256), `jwt_issuer` = OIDC discovery URL, CA rotated every 24h. It stores its data in Postgres. Its disk volume holds only the signing keys.
 - **SPIRE agent** (DaemonSet): node attestation with `k8s_psat`, using projected, audience-bound tokens. The doc uses the older `k8s_sat`. Workload attestation with `k8s`. The Workload API socket is at hostPath `/run/spire/sockets`.
-- **OIDC discovery provider** (Deployment + LoadBalancer): serves `/.well-known/openid-configuration` and `/keys` with `set_key_use = true` at `https://spiffe-oidc-<suffix>.<region>.cloudapp.azure.com`, a free Azure public IP DNS label. It reads the keys through the Workload API, as the doc does. Its TLS certificate is a publicly trusted Let's Encrypt cert obtained over ACME and renewed automatically. Entra needs public trust here, so this is the one certificate a private CA can't replace.
+- **OIDC discovery provider** (Deployment + LoadBalancer): serves `/.well-known/openid-configuration` and `/keys` with `set_key_use = true` at `https://abc.axy.com` (your domain, `OIDC_FQDN` in `env.sh`). It reads the keys through the Workload API, as the doc does. Its TLS certificate comes from Azure Key Vault and is mounted by the CSI driver (`serving_cert_source "cert_file"`). Entra needs public trust here, so it must be issued by a public CA for `abc.axy.com`; this is the one certificate a private CA can't replace.
 - **Postgres Flexible Server** (B1ms, PG 16): Entra authentication only, password authentication disabled. Public network access is on, but the firewall allows only the AKS egress IP. The signed-in user is the Entra admin, used only to create the two roles.
 - **Demo app** ([app/main.go](app/main.go)): fetches a JWT-SVID, passes it to `azidentity.ClientAssertionCredential`, connects to `appdb` and inserts a row every 30s.
 
@@ -58,8 +59,8 @@ The workload hands Entra a JWT-SVID and asks for an access token in exchange. En
 | The token's `iss` claim equal to that issuer, character for character | Entra uses `iss` to find the federated credential and the keys | SPIRE server `jwt_issuer` in [k8s/spire/10-server.yaml](k8s/spire/10-server.yaml) |
 | A **discovery document** at `{iss}/.well-known/openid-configuration` | Standard OIDC discovery: tells Entra where the public keys are (`jwks_uri`) | `spire-oidc` pod (SPIRE OIDC discovery provider) |
 | The **public signing keys** (JWKS) at `jwks_uri`, RSA keys with `"use": "sig"` | Entra verifies the token's signature with them. It accepts only RS256, and expects `use: sig` on each key. | SPIRE keys are `rsa-2048`; `set_key_use = true` on the provider |
-| Both documents served over **HTTPS with a publicly trusted certificate** | Entra won't fetch from plain HTTP or trust a private CA, including SPIRE's own | Let's Encrypt certificate, obtained and renewed automatically by the provider |
-| Both documents **reachable from the public internet** | Entra fetches them from Microsoft's cloud, outside your network. There's no private-network option. | Load Balancer public IP with a DNS name (below) |
+| Both documents served over **HTTPS with a publicly trusted certificate** | Entra won't fetch from plain HTTP or trust a private CA, including SPIRE's own | Certificate for `abc.axy.com` from a public CA, stored in Key Vault and mounted into the pod ([04-certificate.sh](04-certificate.sh)) |
+| Both documents **reachable from the public internet** | Entra fetches them from Microsoft's cloud, outside your network. There's no private-network option. | `abc.axy.com` → CNAME → Load Balancer public IP (below) |
 
 Only public keys are published. They can verify signatures but can't create them; SPIRE's private key never leaves `spire-server-0`. SPIRE rotates its signing key every 24h and publishes the next key before using it. Entra re-fetches the keys when it sees a key ID it doesn't know, so nothing in Entra needs updating.
 
@@ -71,18 +72,21 @@ The OIDC discovery provider runs as a pod, and pods have only private cluster IP
 
 ```
 Entra (internet)
-  │  GET https://spiffe-oidc-1df7fd.centralus.cloudapp.azure.com/.well-known/openid-configuration , /keys
+  │  GET https://abc.axy.com/.well-known/openid-configuration , /keys
   ▼
-Public IP 172.134.114.12  +  DNS label spiffe-oidc-1df7fd.centralus.cloudapp.azure.com
+Public DNS: abc.axy.com  CNAME  spiffe-oidc-1df7fd.centralus.cloudapp.azure.com
+  ▼
+Public IP 172.134.114.12  (Azure DNS label spiffe-oidc-1df7fd)
   ▼
 Azure Load Balancer (layer 4, TCP 443 passed through unchanged)
   ▼
-Service spire-oidc (type LoadBalancer)  →  spire-oidc pod :443 (TLS ends here)
+Service spire-oidc (type LoadBalancer)  →  spire-oidc pod :443 (TLS ends here, Key Vault certificate)
 ```
 
 - **Kubernetes Service `type: LoadBalancer`.** AKS creates a public IP on the cluster's Azure Load Balancer and forwards TCP 443 to the pod.
-- **The `azure-dns-label-name` annotation** names that IP `<label>.<region>.cloudapp.azure.com`. That gives the issuer a stable DNS name without a custom domain. The name is part of the issuer URL, so it must not change.
-- **The certificate needs inbound access too.** Let's Encrypt proves that the pod controls the name by connecting back on the same port 443 (TLS-ALPN-01), so the public IP also lets the certificate be issued and renewed.
+- **The `azure-dns-label-name` annotation** gives that IP the stable name `spiffe-oidc-1df7fd.centralus.cloudapp.azure.com`.
+- **Your DNS** points `abc.axy.com` at that name with a CNAME. The issuer URL uses your domain, so it stays the same even if the IP or the cluster changes; only the CNAME would need updating.
+- **The certificate needs no inbound access.** It comes from Key Vault, so nothing has to connect back to the pod to issue or renew it.
 - **The same Load Balancer handles outbound traffic.** Its second, outbound public IP (`172.170.149.93`) is the address the pods use to reach Entra, Postgres and the registries. Inbound traffic for Entra isn't involved here.
 
 The load balancer exists only to publish the two key documents. Only the `spire-oidc` pod is exposed; the SPIRE server, the agents and the Workload API stay private.
@@ -91,7 +95,7 @@ The load balancer exists only to publish the two key documents. Only the `spire-
 
 If your organization doesn't allow public IPs on clusters, Entra still needs the two documents on a public HTTPS URL, but that URL doesn't have to point into your network:
 
-- **Push the keys to public storage (nothing inbound).** SPIRE's `azure_blob` BundlePublisher writes the keys to a read-only public Blob container, and the issuer becomes the container's URL. This removes the public IP, the `spire-oidc` pod and Let's Encrypt.
+- **Push the keys to public storage (nothing inbound).** SPIRE's `azure_blob` BundlePublisher writes the keys to a read-only public Blob container, and the issuer becomes the container's URL. This removes the public IP, the `spire-oidc` pod and the Key Vault certificate (Azure Storage serves its own).
 - **Use the organization's edge.** Azure Front Door Premium, or a hub Application Gateway, publishes only those two paths and forwards them over Private Link to an internal load balancer. The edge manages the certificate.
 
 For outbound traffic, route egress through your firewall (`outboundType: userDefinedRouting`) and use private endpoints for Postgres and ACR.
@@ -104,8 +108,9 @@ For outbound traffic, route egress through your firewall (`outboundType: userDef
 | [01-infra.sh](01-infra.sh) | RG, ACR, AKS (OIDC issuer + workload identity), Postgres (Entra-only) with `appdb` and `spire` databases, both managed identities |
 | [02-federation.sh](02-federation.sh) | The two federated identity credentials |
 | [03-postgres.sh](03-postgres.sh) | Firewall rule for the AKS egress IP, Entra roles `id-spiffe-workload` and `id-spire-server` with least-privilege grants |
-| [04-spire.sh](04-spire.sh) | SPIRE server → agent → node entry → OIDC entry → OIDC discovery provider ([k8s/spire/](k8s/spire/)) |
-| [05-workload.sh](05-workload.sh) | Build and push the app image, register its SPIFFE ID, deploy it ([k8s/app/demo.yaml](k8s/app/demo.yaml)) |
+| [04-certificate.sh](04-certificate.sh) | Key Vault, AKS Key Vault provider add-on (rotation on), `id-spire-oidc` with its federated credential and read access, the certificate for `abc.axy.com` (import or CA-issued), DNS check |
+| [05-spire.sh](05-spire.sh) | SPIRE server → agent → node entry → OIDC entry → OIDC discovery provider ([k8s/spire/](k8s/spire/)) |
+| [06-workload.sh](06-workload.sh) | Build and push the app image, register its SPIFFE ID, deploy it ([k8s/app/demo.yaml](k8s/app/demo.yaml)) |
 | [docs/architecture.svg](docs/architecture.svg) | Architecture diagram, generated by [docs/architecture.py](docs/architecture.py) |
 
 ## Run
@@ -113,10 +118,19 @@ For outbound traffic, route egress through your firewall (`outboundType: userDef
 Requires `az` (logged in), `kubectl`, `envsubst`, and `docker` with buildx.
 
 ```bash
-./01-infra.sh && ./02-federation.sh && ./03-postgres.sh && ./04-spire.sh && ./05-workload.sh
+./01-infra.sh && ./02-federation.sh && ./03-postgres.sh
+CERT_PFX=./abc.axy.com.pfx ./04-certificate.sh      # or KV_CERT_ISSUER=<issuer> ./04-certificate.sh
+./05-spire.sh && ./06-workload.sh
 ```
 
-Scripts 02–05 are safe to re-run. 01 is for a fresh install.
+Before `05-spire.sh`, create the DNS record that `04-certificate.sh` prints: `abc.axy.com. CNAME spiffe-oidc-1df7fd.centralus.cloudapp.azure.com.`
+
+Scripts 02–06 are safe to re-run. 01 is for a fresh install.
+
+**Certificate options for `04-certificate.sh`** (the certificate must be for `abc.axy.com` and come from a public CA):
+- `CERT_PFX=/path/file.pfx` imports an existing certificate. A PEM file with the private key also works. Set `CERT_PFX_PASSWORD` only if the file is encrypted; it's used once and not stored. Renew by importing a new version; the pod picks it up automatically.
+- `KV_CERT_ISSUER=<name>` has Key Vault request the certificate from a CA issuer you've configured in the vault (DigiCert or GlobalSign, `az keyvault certificate issuer create`). Key Vault then renews it automatically at 70% of its lifetime.
+- With neither, the script uses the certificate already in the vault.
 
 Check:
 
@@ -124,6 +138,7 @@ Check:
 source env.sh
 curl -s https://$OIDC_FQDN/.well-known/openid-configuration
 curl -s https://$OIDC_FQDN/keys            # keys carry "use":"sig", alg RS256
+echo | openssl s_client -connect $OIDC_FQDN:443 -servername $OIDC_FQDN 2>/dev/null | openssl x509 -noout -subject -issuer -enddate
 kubectl logs -n demo-spiffe deploy/spiffe-pg-demo -f   # "SUCCESS: connected ... as \"id-spiffe-workload\""
 kubectl logs -n spire spire-server-0 | grep 'Connected to SQL database'   # type=azure_postgres
 ```
@@ -132,6 +147,8 @@ kubectl logs -n spire spire-server-0 | grep 'Connected to SQL database'   # type
 
 - **Region:** `centralus`. On this subscription, eastus rejects new Postgres servers and has no DSv5 quota. In the current deployment the ACR and `id-spiffe-workload` are in eastus because they were created before the region change. The scripts create them in `$LOCATION`, which works the same.
 - **Token lifetimes:** JWT-SVIDs 5 min, X.509-SVIDs 1h, SPIRE CA 24h, AKS service-account token 1h. The Entra access token is 24h, which Entra sets for managed identities.
-- **Changing the SPIRE datastore** starts a fresh database. Re-run `04-spire.sh` and `05-workload.sh` to recreate the entries, then restart the agents, OIDC provider and app.
-- **Let's Encrypt contact:** `ACME_EMAIL` in `env.sh` is a placeholder. Set a real address if you want expiry notices.
+- **TLS certificate lifetime:** the one long-lived credential is the public HTTPS certificate for `abc.axy.com` (public CAs currently allow up to 200 days, dropping to 100 days in March 2027). It only protects the published *public* keys, never signs identities, and stays in Key Vault; `id-spire-oidc` can read it, nobody handles it.
+- **Changing the SPIRE datastore** starts a fresh database. Re-run `05-spire.sh` and `06-workload.sh` to recreate the entries, then restart the agents, OIDC provider and app.
+- **Issuer hostname:** `abc.axy.com` is a placeholder; set `OIDC_FQDN` in `env.sh` to your real name before running. Changing it later changes the issuer, so re-run `02-federation.sh` (federated credential) and `05-spire.sh` (`jwt_issuer`), and get a certificate for the new name.
+- **Current deployment:** the stopped cluster still runs the earlier setup (Let's Encrypt certificate on `spiffe-oidc-1df7fd.centralus.cloudapp.azure.com`). Running 02, 04, 05 and 06 moves it to this configuration.
 - **Cleanup:** `az group delete -n spiffe-rg --yes`. AKS's node resource group is removed with it.

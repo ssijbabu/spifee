@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # Deploys SPIRE server, agent and OIDC discovery provider, following the Microsoft Learn tutorial
 # "Federate a SPIFFE/SPIRE workload identity with Microsoft Entra".
-# Needs 02-federation.sh and 03-postgres.sh first: the server stores its data in Postgres ("spire"
-# database) and logs in with an Entra token from AKS workload identity federation.
+# Needs 02-federation.sh, 03-postgres.sh and 04-certificate.sh first: the server stores its data in
+# Postgres ("spire" database) and logs in with an Entra token from AKS workload identity federation;
+# spire-oidc serves the Key Vault certificate for $OIDC_FQDN.
 # Re-running is safe (entries are created only if missing).
 set -euo pipefail
 cd "$(dirname "$0")"; source env.sh
 export PG_FQDN=$(az postgres flexible-server show -g "$RG" -n "$PG" --query fullyQualifiedDomainName -o tsv)
 export SPIRE_UAMI_CLIENT_ID=$(az identity show -g "$RG" -n "$SPIRE_UAMI" --query clientId -o tsv)
-VARS='${TRUST_DOMAIN} ${CLUSTER_NAME} ${OIDC_ISSUER} ${OIDC_FQDN} ${OIDC_DNS_LABEL} ${SPIRE_VERSION} ${ACME_EMAIL} ${PG_FQDN} ${SPIRE_DB} ${SPIRE_UAMI} ${SPIRE_UAMI_CLIENT_ID}'
+export OIDC_UAMI_CLIENT_ID=$(az identity show -g "$RG" -n "$OIDC_UAMI" --query clientId -o tsv)
+export TENANT_ID=$(az account show --query tenantId -o tsv)
+VARS='${TRUST_DOMAIN} ${CLUSTER_NAME} ${OIDC_ISSUER} ${OIDC_FQDN} ${OIDC_DNS_LABEL} ${OIDC_LB_FQDN} ${SPIRE_VERSION} ${PG_FQDN} ${SPIRE_DB} ${SPIRE_UAMI} ${SPIRE_UAMI_CLIENT_ID} ${OIDC_UAMI} ${OIDC_UAMI_CLIENT_ID} ${KV} ${KV_CERT_NAME} ${TENANT_ID}'
 render() { envsubst "$VARS" < "$1"; }
 srv() { kubectl exec -n spire spire-server-0 -c spire-server -- /opt/spire/bin/spire-server "$@"; }
 

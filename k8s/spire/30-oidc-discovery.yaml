@@ -4,6 +4,30 @@ metadata:
   name: spire-oidc
   namespace: spire
 ---
+# TLS certificate for ${OIDC_FQDN} from Azure Key Vault, mounted by the AKS Key Vault provider
+# (Secrets Store CSI driver). The driver logs in as ${OIDC_UAMI} through AKS workload identity
+# federation (subject system:serviceaccount:spire:spire-oidc); no secret is stored anywhere.
+# objectType "secret" returns the private key followed by the full certificate chain, as PEM.
+# With rotation enabled, a renewed certificate in Key Vault reaches the pod within ~2 minutes.
+apiVersion: secrets-store.csi.x-k8s.io/v1
+kind: SecretProviderClass
+metadata:
+  name: spire-oidc-tls
+  namespace: spire
+spec:
+  provider: azure
+  parameters:
+    usePodIdentity: "false"
+    clientID: "${OIDC_UAMI_CLIENT_ID}"
+    keyvaultName: "${KV}"
+    tenantId: "${TENANT_ID}"
+    objects: |
+      array:
+        - |
+          objectName: ${KV_CERT_NAME}
+          objectType: secret
+          objectAlias: tls.pem
+---
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -14,12 +38,14 @@ data:
     log_level = "INFO"
     domains   = ["${OIDC_FQDN}"]
 
-    # Publicly trusted TLS cert from Let's Encrypt, auto-renewed (no manually managed cert).
-    serving_cert_source "acme" {
-      cache_dir     = "/run/oidc/acme"
-      directory_url = "https://acme-v02.api.letsencrypt.org/directory"
-      email         = "${ACME_EMAIL}"
-      tos_accepted  = true
+    # Publicly trusted TLS certificate from Azure Key Vault, mounted by the CSI driver.
+    # tls.pem holds the private key and the chain; Go's LoadX509KeyPair takes what it needs
+    # from each path. The provider re-reads the files when they change (checked every minute).
+    serving_cert_source "cert_file" {
+      cert_file_path     = "/run/spire/oidc/tls/tls.pem"
+      key_file_path      = "/run/spire/oidc/tls/tls.pem"
+      file_sync_interval = "1m"
+      addr               = ":443"
     }
 
     # Reads the JWT signing keys from the local SPIRE agent (the doc's approach).
@@ -32,17 +58,6 @@ data:
     set_key_use = true
 
     health_checks {}
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: oidc-acme-cache
-  namespace: spire
-spec:
-  accessModes: ["ReadWriteOnce"]
-  resources:
-    requests:
-      storage: 1Gi
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -86,8 +101,9 @@ spec:
             - name: oidc-config
               mountPath: /run/spire/oidc/config
               readOnly: true
-            - name: acme-cache
-              mountPath: /run/oidc/acme
+            - name: tls
+              mountPath: /run/spire/oidc/tls
+              readOnly: true
       volumes:
         - name: spire-agent-socket
           hostPath:
@@ -96,9 +112,12 @@ spec:
         - name: oidc-config
           configMap:
             name: oidc-discovery-provider
-        - name: acme-cache
-          persistentVolumeClaim:
-            claimName: oidc-acme-cache
+        - name: tls
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: spire-oidc-tls
 ---
 apiVersion: v1
 kind: Service
@@ -106,7 +125,8 @@ metadata:
   name: spire-oidc
   namespace: spire
   annotations:
-    # Gives the LB public IP the FQDN <label>.<region>.cloudapp.azure.com
+    # Gives the LB public IP the name ${OIDC_LB_FQDN};
+    # ${OIDC_FQDN} is a CNAME to it, so the IP can change without touching your DNS.
     service.beta.kubernetes.io/azure-dns-label-name: "${OIDC_DNS_LABEL}"
 spec:
   type: LoadBalancer
