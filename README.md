@@ -46,6 +46,56 @@ Components:
 - **Postgres Flexible Server** (B1ms, PG 16): Entra authentication only, password authentication disabled. Public network access is on, but the firewall allows only the AKS egress IP. The signed-in user is the Entra admin, used only to create the two roles.
 - **Demo app** ([app/main.go](app/main.go)): fetches a JWT-SVID, passes it to `azidentity.ClientAssertionCredential`, connects to `appdb` and inserts a row every 30s.
 
+## What Entra ID needs, and why there is a load balancer
+
+### What Entra ID needs
+
+The workload hands Entra a JWT-SVID and asks for an access token in exchange. Entra has never talked to SPIRE and shares no secret with it. So it trusts the token only if all of these hold:
+
+| Entra needs | Why | Where it comes from in this setup |
+|---|---|---|
+| A **federated credential** on the managed identity, with matching `issuer`, `subject` and `audience` | Says, in advance, which issuer and which identity Entra should accept for `id-spiffe-workload` | [02-federation.sh](02-federation.sh): issuer = SPIRE OIDC URL, subject = the workload's SPIFFE ID, audience = `api://AzureADTokenExchange` |
+| The token's `iss` claim equal to that issuer, character for character | Entra uses `iss` to find the federated credential and the keys | SPIRE server `jwt_issuer` in [k8s/spire/10-server.yaml](k8s/spire/10-server.yaml) |
+| A **discovery document** at `{iss}/.well-known/openid-configuration` | Standard OIDC discovery: tells Entra where the public keys are (`jwks_uri`) | `spire-oidc` pod (SPIRE OIDC discovery provider) |
+| The **public signing keys** (JWKS) at `jwks_uri`, RSA keys with `"use": "sig"` | Entra verifies the token's signature with them. It accepts only RS256, and expects `use: sig` on each key. | SPIRE keys are `rsa-2048`; `set_key_use = true` on the provider |
+| Both documents served over **HTTPS with a publicly trusted certificate** | Entra won't fetch from plain HTTP or trust a private CA, including SPIRE's own | Let's Encrypt certificate, obtained and renewed automatically by the provider |
+| Both documents **reachable from the public internet** | Entra fetches them from Microsoft's cloud, outside your network. There's no private-network option. | Load Balancer public IP with a DNS name (below) |
+
+Only public keys are published. They can verify signatures but can't create them; SPIRE's private key never leaves `spire-server-0`. SPIRE rotates its signing key every 24h and publishes the next key before using it. Entra re-fetches the keys when it sees a key ID it doesn't know, so nothing in Entra needs updating.
+
+The SPIRE server's own login (flow A–D) needs the same five things. The AKS OIDC issuer, which Azure hosts, already provides all of them, so this repo publishes nothing extra for that flow.
+
+### Why it needs the load balancer
+
+The OIDC discovery provider runs as a pod, and pods have only private cluster IPs. Something has to give it a public HTTPS address that Entra can reach:
+
+```
+Entra (internet)
+  │  GET https://spiffe-oidc-1df7fd.centralus.cloudapp.azure.com/.well-known/openid-configuration , /keys
+  ▼
+Public IP 172.134.114.12  +  DNS label spiffe-oidc-1df7fd.centralus.cloudapp.azure.com
+  ▼
+Azure Load Balancer (layer 4, TCP 443 passed through unchanged)
+  ▼
+Service spire-oidc (type LoadBalancer)  →  spire-oidc pod :443 (TLS ends here)
+```
+
+- **Kubernetes Service `type: LoadBalancer`.** AKS creates a public IP on the cluster's Azure Load Balancer and forwards TCP 443 to the pod.
+- **The `azure-dns-label-name` annotation** names that IP `<label>.<region>.cloudapp.azure.com`. That gives the issuer a stable DNS name without a custom domain. The name is part of the issuer URL, so it must not change.
+- **The certificate needs inbound access too.** Let's Encrypt proves that the pod controls the name by connecting back on the same port 443 (TLS-ALPN-01), so the public IP also lets the certificate be issued and renewed.
+- **The same Load Balancer handles outbound traffic.** Its second, outbound public IP (`172.170.149.93`) is the address the pods use to reach Entra, Postgres and the registries. Inbound traffic for Entra isn't involved here.
+
+The load balancer exists only to publish the two key documents. Only the `spire-oidc` pod is exposed; the SPIRE server, the agents and the Workload API stay private.
+
+### In a private network
+
+If your organization doesn't allow public IPs on clusters, Entra still needs the two documents on a public HTTPS URL, but that URL doesn't have to point into your network:
+
+- **Push the keys to public storage (nothing inbound).** SPIRE's `azure_blob` BundlePublisher writes the keys to a read-only public Blob container, and the issuer becomes the container's URL. This removes the public IP, the `spire-oidc` pod and Let's Encrypt.
+- **Use the organization's edge.** Azure Front Door Premium, or a hub Application Gateway, publishes only those two paths and forwards them over Private Link to an internal load balancer. The edge manages the certificate.
+
+For outbound traffic, route egress through your firewall (`outboundType: userDefinedRouting`) and use private endpoints for Postgres and ACR.
+
 ## Files
 
 | File | Purpose |
